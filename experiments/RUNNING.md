@@ -3,6 +3,8 @@
 The [company intervention guide](INTERVENTIONS.md) covers cash hubs, aggregator
 coverage, shop-open support, refill settings, time-aware routing and float credit,
 with resource/effort ledgers and a benchmark-first pilot workflow.
+The [parallel benchmark](PARALLEL_BENCHMARK.md) compares 2/4/8 workers on matched
+1,000-tick workloads and gives updated full-study budgets and JVM settings.
 
 For the large v2 comparison across all 920 synthetic graphs, see the
 [large policy study guide](POLICY_STUDY.md). Preparation, benchmarking and runtime

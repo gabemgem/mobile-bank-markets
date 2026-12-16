@@ -84,7 +84,7 @@ On 15 December 2026, all 2,528 benchmark runs passed in 590 seconds on the
 development machine. They imply about 5.5 minutes for the pilot (8.1 minutes
 planning allowance) and 7.7 days for the optional full matrix (11.8 days planning
 allowance), run serially. These are workload-specific estimates, not guarantees.
-The full matrix has not been started; use the pilot to narrow the design first.
+Full execution is a separate explicit step; use the pilot to review the design first.
 
 The 1,872-run pilot also completed without errors, using about 299 seconds of
 compilation/engine time. Paired demand, asset ledgers, credit liabilities and the
@@ -144,12 +144,21 @@ runner and network files fixed throughout execution. Stop workers before
 summarizing shared outputs. Each process retains its assigned run seeds, so batch
 scheduling does not change the design or random draws.
 
-The measured runtime estimates above are serial. Benchmark comparable workloads
-with 1, 2 and 4 concurrent workers before choosing a worker count; monitor total
-wall time, memory and disk activity. Separate JVMs duplicate model/network memory,
-and simultaneous trajectory writes can limit speedup. Four workers would ideally
-reduce 7.7–11.8 days to about 1.9–3.0 days, but that scaling is unmeasured. No
-parallel benchmark or full batch has been launched as part of this update.
+The estimates above are serial. The subsequent matched
+[parallel benchmark](PARALLEL_BENCHMARK.md) measured 2, 4 and 8 workers using
+1,264 identical 1,000-tick cases per worker-count test. All final outcomes and
+intermediate checkpoints matched the serial reference. Eight workers were
+fastest among those tested: the updated full-study estimate is 2.1 days, with a
+3.4-day planning allowance. Four workers give 2.7 days with a 4.2-day allowance
+and leave more CPU capacity for other work. These are measured-workload forecasts,
+not guarantees. The supervised launch procedure is documented in the
+[parallel benchmark guide](PARALLEL_BENCHMARK.md#supervised-full-study-execution).
+
+The parallel estimates require the benchmark's per-JVM flags:
+`-Xms64m -Xmx1024m -XX:ActiveProcessorCount=1`. Set them through
+`JAVA_TOOL_OPTIONS` in each worker's environment when using the existing Python
+runner. Each full batch remains a separate process/output folder; dispatch the
+longest remaining batches first into a bounded pool of worker slots.
 
 ## Outputs and checks
 
