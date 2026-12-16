@@ -29,8 +29,16 @@ def digest(path):
 
 def save(path, value):
     temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8')
-    temporary.replace(path)
+    payload = json.dumps(value, indent=2) + '\n'
+    for attempt in range(6):
+        try:
+            temporary.write_text(payload, encoding='utf-8')
+            temporary.replace(path)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(min(0.1 * 2 ** attempt, 1))
 
 
 @contextmanager
@@ -150,11 +158,24 @@ def supervise(jobs, workers, control, command, verify, progress, env=None, poll_
     state = {'pid': os.getpid(), 'started_utc': now(), 'state': 'running', 'previously_completed_runs': prior_runs,
              'total_runs': prior_runs + sum(job['runs'] for job in jobs),
              'workers': workers, 'jobs': {job['batch']: job | {'state': 'queued', 'successful_runs': job.get('baseline', 0), 'errors': 0} for job in jobs}}
+    last_heartbeat = last_warning = 0.0
     def publish():
+        nonlocal last_heartbeat, last_warning
         state['updated_utc'] = now()
         state['successful_runs'] = prior_runs + sum(j['successful_runs'] for j in state['jobs'].values())
         state['errors'] = sum(j['errors'] for j in state['jobs'].values())
-        save(control / 'status.json', state)
+        stamp = time.monotonic()
+        if stamp - last_heartbeat >= 30 or state['state'] != 'running':
+            print(f'{now()} Progress: {state["successful_runs"]:,}/{state["total_runs"]:,}; '
+                  f'active={len(active)}; errors={state["errors"]}; state={state["state"]}', flush=True)
+            last_heartbeat = stamp
+        try:
+            save(control / 'status.json', state)
+        except OSError as exc:
+            # Progress reporting is optional; model checkpoints remain authoritative.
+            if stamp - last_warning >= 30:
+                print(f'{now()} Could not refresh status.json; continuing simulations: {exc}', file=sys.stderr, flush=True)
+                last_warning = stamp
     try:
         while queue or active:
             if (control / 'STOP').exists():

@@ -3,11 +3,39 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import run_intervention_pool as pool
 
 
 class InterventionPoolTests(unittest.TestCase):
+    def test_atomic_write_retries_windows_file_lock(self):
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / 'status.json'
+            replace = Path.replace
+            calls = []
+            def locked_once(temporary, target):
+                calls.append(target)
+                if len(calls) == 1:
+                    raise PermissionError('Windows file sharing lock')
+                return replace(temporary, target)
+            with patch.object(Path, 'replace', locked_once), patch.object(pool.time, 'sleep'):
+                pool.save(path, {'state': 'running'})
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(json.loads(path.read_text()), {'state': 'running'})
+
+    def test_unavailable_status_file_does_not_stop_workers(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            (root / 'logs').mkdir()
+            jobs = [{'batch': 'one', 'runs': 1, 'estimated_serial_seconds': 1}]
+            with patch.object(pool, 'save', side_effect=PermissionError('locked status')):
+                state = pool.supervise(jobs, 1, root,
+                    lambda job: [sys.executable, '-c', 'pass'],
+                    lambda job: None, lambda job: (0, 0), poll_seconds=0.02)
+            self.assertEqual(state['state'], 'complete')
+            self.assertEqual(state['successful_runs'], 1)
+
     def test_disjoint_jobs_longest_first_with_bounded_concurrency_and_resume_total(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

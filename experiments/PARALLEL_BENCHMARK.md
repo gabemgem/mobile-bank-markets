@@ -129,6 +129,25 @@ Inspect these files under the study folder:
 - `supervisor/logs/<batch>.log`: per-batch launcher output.
 - `full/<batch>/run.log`, `attempts.csv`, `trajectories.csv`: model progress/checkpoints.
 
+To watch progress from a PowerShell terminal in `ABM/`:
+
+```powershell
+Get-Content results/v2-interventions-2026-12-15-final/supervisor/stdout.log -Tail 10 -Wait
+```
+
+The supervisor prints a progress heartbeat every 30 seconds. Press Ctrl+C to
+stop viewing the log; that does not stop the detached study. For a one-time
+structured status check:
+
+```powershell
+Get-Content results/v2-interventions-2026-12-15-final/supervisor/status.json -Raw | ConvertFrom-Json | Select-Object state,successful_runs,total_runs,errors,updated_utc
+```
+
+Check `updated_utc` as well as `state`: an old status file does not prove a process
+is still running. Temporary Windows file-sharing locks are retried; if a status
+refresh remains unavailable, the supervisor logs a warning and continues model
+runs. The stdout heartbeat provides an independent progress view.
+
 A simulation error or failed batch stops dispatch and terminates the active
 process trees, retaining per-run checkpoints. An exclusive OS lock prevents two
 supervisors from writing to the same study. To stop voluntarily, create the file
