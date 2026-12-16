@@ -28,6 +28,12 @@ globals [
   closed-kiosk-ticks closure-failed-count closure-failed-value
   cash-failed-count efloat-failed-count
   commissions-earned commissions-paid subsidy-spent peer-distance-total
+  cash-hub-mode cash-hub-selection aggregator-coverage-count service-support-percent
+  trading-rule float-credit-limit
+  initial-support-cash initial-support-efloat hub-cash-injected hub-efloat-injected
+  aggregator-cash-injected aggregator-efloat-injected aggregator-refills
+  supported-trip-count service-support-kiosk-ticks avoided-closure-ticks
+  credit-drawn credit-repaid credit-peak-outstanding credit-exposure-ticks
 ]
 
 kiosks-own [
@@ -36,6 +42,7 @@ kiosks-own [
   demand-weight size-factor external-access? away-until
   cash efloat reserved-cash reserved-efloat
   withdrawal-probability participating? pending-transfer traded-this-tick?
+  cash-hub? aggregator-served? service-supported? credit-outstanding
 ]
 
 transfers-own [requester partner quantity cash-needed? due-tick external? commission-fee requester-fee subsidized-fee]
@@ -80,11 +87,17 @@ to initialize-controls
   set commission-min-percent 0.5
   set commission-max-percent 1.5
   set commission-subsidy-percent 0
+  set cash-hub-mode "Disabled"
+  set cash-hub-selection "Highest degree"
+  set aggregator-coverage-count 0
+  set service-support-percent 0
+  set trading-rule "Peer first"
+  set float-credit-limit 0
   set controls-initialized? true
 end
 
 to-report parameter-names
-  report ["network-source" "selected-market" "sharing-mode" "number-of-kiosks" "starting-balance" "network-density" "participation-percent" "requests-per-tick" "maximum-request" "withdrawal-share" "demand-polarization" "minimum-reserve" "model-seed" "show-balances?" "low-balance-percent" "target-balance-percent" "external-mode" "external-access-percent" "external-travel-ticks" "external-service-delay" "external-max-amount" "external-open-ticks" "external-cycle-ticks" "travel-closes-shop?" "demand-heterogeneity" "size-heterogeneity" "grid-cell-size" "commission-mode" "commission-percent" "commission-min-percent" "commission-max-percent" "commission-subsidy-percent"]
+  report ["network-source" "selected-market" "sharing-mode" "number-of-kiosks" "starting-balance" "network-density" "participation-percent" "requests-per-tick" "maximum-request" "withdrawal-share" "demand-polarization" "minimum-reserve" "model-seed" "show-balances?" "low-balance-percent" "target-balance-percent" "external-mode" "external-access-percent" "external-travel-ticks" "external-service-delay" "external-max-amount" "external-open-ticks" "external-cycle-ticks" "travel-closes-shop?" "demand-heterogeneity" "size-heterogeneity" "grid-cell-size" "commission-mode" "commission-percent" "commission-min-percent" "commission-max-percent" "commission-subsidy-percent" "cash-hub-mode" "cash-hub-selection" "aggregator-coverage-count" "service-support-percent" "trading-rule" "float-credit-limit"]
 end
 
 to interface-setup
@@ -127,6 +140,12 @@ to interface-setup
   set commission-min-percent runresult "ui-commission-min-percent"
   set commission-max-percent runresult "ui-commission-max-percent"
   set commission-subsidy-percent runresult "ui-commission-subsidy-percent"
+  set cash-hub-mode runresult "ui-cash-hub-mode"
+  set cash-hub-selection runresult "ui-cash-hub-selection"
+  set aggregator-coverage-count runresult "ui-aggregator-coverage-count"
+  set service-support-percent runresult "ui-service-support-percent"
+  set trading-rule runresult "ui-trading-rule"
+  set float-credit-limit runresult "ui-float-credit-limit"
   setup
 end
 
@@ -482,6 +501,12 @@ to setup
   set commission-min-percent item 29 saved-controls
   set commission-max-percent item 30 saved-controls
   set commission-subsidy-percent item 31 saved-controls
+  set cash-hub-mode item 32 saved-controls
+  set cash-hub-selection item 33 saved-controls
+  set aggregator-coverage-count item 34 saved-controls
+  set service-support-percent item 35 saved-controls
+  set trading-rule item 36 saved-controls
+  set float-credit-limit item 37 saved-controls
   set controls-initialized? true
   random-seed model-seed
   set requested-values [0 0]
@@ -518,6 +543,7 @@ to setup
   initialize-demand-profiles
   initialize-commissions
   initialize-spatial-layout
+  initialize-interventions
   set initial-cash sum [cash] of kiosks
   set initial-efloat sum [efloat] of kiosks
   reset-ticks
@@ -567,6 +593,9 @@ to go
     ask kiosks [ set traded-this-tick? false ]
     ask relationships [ set color [58 70 86] set thickness 0.08 ]
     ask transfers with [due-tick <= ticks] [ settle-transfer ]
+    if cash-hub-mode = "Unlimited" or aggregator-coverage-count > 0 or float-credit-limit > 0 [
+      with-local-randomness [ ask kiosks [ maintain-interventions ] ]
+    ]
     ask kiosks [ rebalance ]
   ]
   foreach customer-requests [request ->
@@ -575,6 +604,13 @@ to go
   set closed-kiosk-ticks closed-kiosk-ticks + count kiosks with [away?]
   set cash-low-ticks cash-low-ticks + count kiosks with [low-balance? true]
   set efloat-low-ticks efloat-low-ticks + count kiosks with [low-balance? false]
+  with-local-randomness [
+    set service-support-kiosk-ticks service-support-kiosk-ticks + count kiosks with [service-supported? or not travel-closes-shop?]
+    set avoided-closure-ticks avoided-closure-ticks + count kiosks with [ticks < away-until and not away?]
+    let debt sum [credit-outstanding] of kiosks
+    set credit-peak-outstanding max list credit-peak-outstanding debt
+    set credit-exposure-ticks credit-exposure-ticks + debt
+  ]
   check-accounting
   refresh-view
   tick
@@ -582,6 +618,99 @@ end
 
 to-report model-version
   report "v2"
+end
+
+to initialize-interventions
+  ; Assignment streams never move kiosks, change ties, or alter demand/profile draws.
+  with-local-randomness [
+    ask kiosks [ set cash-hub? false set aggregator-served? false set service-supported? false ]
+    random-seed ((model-seed + 32452843) mod 2147483647)
+    if member? cash-hub-mode ["Tenfold" "Unlimited"] [
+      let candidates kiosks
+      if cash-hub-selection = "Highest degree" [ set candidates max-n-of 1 kiosks [count relationship-neighbors] ]
+      if cash-hub-selection = "Lowest degree" [ set candidates min-n-of 1 kiosks [count relationship-neighbors] ]
+      ask one-of candidates [ set cash-hub? true ]
+    ]
+    if member? cash-hub-mode ["Tenfold" "Spread capital"] [
+      let extra 9 * starting-balance
+      ifelse cash-hub-mode = "Tenfold"
+        [ ask kiosks with [cash-hub?] [ set cash cash + extra set efloat efloat + extra ] ]
+        [ ask kiosks [ set cash cash + extra / count kiosks set efloat efloat + extra / count kiosks ] ]
+      set initial-support-cash extra
+      set initial-support-efloat extra
+    ]
+    random-seed ((model-seed + 49979687) mod 2147483647)
+    let aggregation-order shuffle sort kiosks
+    foreach (sublist aggregation-order 0 (min list aggregator-coverage-count count kiosks)) [outlet ->
+      ask outlet [ set aggregator-served? true ]
+    ]
+    random-seed ((model-seed + 67867979) mod 2147483647)
+    let staffing-order shuffle sort kiosks
+    foreach (sublist staffing-order 0 (round (count kiosks * service-support-percent / 100))) [outlet ->
+      ask outlet [ set service-supported? true ]
+    ]
+  ]
+end
+
+to-report unlimited-cash-hub?
+  report cash-hub-mode = "Unlimited" and cash-hub?
+end
+
+to ensure-company-resource [cash? required]
+  if not unlimited-cash-hub? and not aggregator-served? [ stop ]
+  if available cash? >= required [ stop ]
+  let before ifelse-value cash? [cash] [efloat]
+  ; Set the funded balance directly; cover subtraction roundoff when funds are reserved.
+  ifelse cash? [ set cash required + reserved-cash ] [ set efloat required + reserved-efloat ]
+  if available cash? < required [
+    ifelse cash? [ set cash cash + 0.00000001 ] [ set efloat efloat + 0.00000001 ]
+  ]
+  let addition (ifelse-value cash? [cash] [efloat]) - before
+  ifelse unlimited-cash-hub? [
+    ifelse cash? [ set hub-cash-injected hub-cash-injected + addition ]
+      [ set hub-efloat-injected hub-efloat-injected + addition ]
+  ] [
+    ifelse cash? [ set aggregator-cash-injected aggregator-cash-injected + addition ]
+      [ set aggregator-efloat-injected aggregator-efloat-injected + addition ]
+    set aggregator-refills aggregator-refills + 1
+  ]
+end
+
+to maintain-interventions
+  if unlimited-cash-hub? or aggregator-served? [
+    ensure-company-resource true starting-balance
+    ensure-company-resource false starting-balance
+    stop
+  ]
+  if float-credit-limit = 0 [ stop ]
+  let fraction target-balance-percent / 100
+  let surplus max list 0 ((available false - balance-level target-balance-percent) / (1 - fraction))
+  let repayment min (list credit-outstanding surplus (max list 0 (available false - minimum-reserve)))
+  set efloat efloat - repayment
+  set credit-outstanding credit-outstanding - repayment
+  set credit-repaid credit-repaid + repayment
+  if low-balance? false [
+    draw-float-credit (max list 0 ((balance-level target-balance-percent - available false) / (1 - fraction)))
+  ]
+end
+
+to draw-float-credit [desired]
+  if float-credit-limit = 0 or unlimited-cash-hub? or aggregator-served? [ stop ]
+  let amount max list 0 (min list desired (float-credit-limit - credit-outstanding))
+  set efloat efloat + amount
+  set credit-outstanding credit-outstanding + amount
+  set credit-drawn credit-drawn + amount
+  with-local-randomness [
+    set credit-peak-outstanding max list credit-peak-outstanding (sum [credit-outstanding] of kiosks)
+  ]
+end
+
+to-report company-cash-injected
+  report hub-cash-injected + aggregator-cash-injected
+end
+
+to-report company-efloat-injected
+  report hub-efloat-injected + aggregator-efloat-injected
 end
 
 to initialize-demand-profiles
@@ -613,13 +742,14 @@ to-report external-open?
 end
 
 to-report away?
-  report travel-closes-shop? and ticks < away-until
+  report travel-closes-shop? and not service-supported? and ticks < away-until
 end
 
 to book-external-transfer [amount needs-cash?]
   let outlet self
   reserve-resource (not needs-cash?) amount
   set away-until ticks + external-travel-ticks + external-service-delay
+  record-supported-trip (external-travel-ticks + external-service-delay)
   hatch-transfers 1 [
     set hidden? true
     set external? true
@@ -733,18 +863,22 @@ to-report peer-trade-amount [supplier needs-cash?]
   ; Cash buyers pay from incoming cash; e-float buyers must fund cash plus commission.
   let refill ifelse-value needs-cash? [desired / (1 - own-rate)] [desired]
   if not needs-cash? [ set budget budget / (1 + own-rate) ]
-  report max list 0 (min (list refill budget ([available needs-cash?] of supplier - minimum-reserve)))
+  let supply ifelse-value ([unlimited-cash-hub?] of supplier)
+    [refill] [([available needs-cash?] of supplier - minimum-reserve)]
+  report max list 0 (min (list refill budget supply))
 end
 
 to rebalance
+  if unlimited-cash-hub? or aggregator-served? [ stop ]
   if pending-transfer != nobody or traded-this-tick? or away? [ stop ]
   if not low-balance? true and not low-balance? false [ stop ]
   let needs-cash? low-balance? true
   let desired (balance-level target-balance-percent) - available needs-cash?
   let budget max list 0 ((available (not needs-cash?)) - minimum-reserve)
+  if trading-rule = "Fastest full refill" [ choose-timed-trade needs-cash? stop ]
   if external-mode != "External only" and sharing-mode != "No sharing" and participating? [
     set trade-attempts trade-attempts + 1
-    let partners other kiosks with [free-to-trade? and available needs-cash? > minimum-reserve]
+    let partners other kiosks with [free-to-trade? and (unlimited-cash-hub? or available needs-cash? > minimum-reserve)]
     if sharing-mode = "Network sharing" [
       set partners partners with [relationship-neighbor? myself]
     ]
@@ -774,8 +908,9 @@ to book-transfer [counterparty amount needs-cash?]
   let own-fee fee - subsidy
   reserve-resource (not needs-cash?) amount
   if not needs-cash? [ reserve-resource true own-fee ]
-  ask counterparty [ reserve-resource needs-cash? amount ]
+  ask counterparty [ ensure-company-resource needs-cash? (amount + minimum-reserve) reserve-resource needs-cash? amount ]
   set away-until ticks + trip
+  record-supported-trip trip
   hatch-transfers 1 [
     set hidden? true
     set requester outlet
@@ -794,6 +929,52 @@ to book-transfer [counterparty amount needs-cash?]
     set initiated-count initiated-count + 1
     set peer-distance-total peer-distance-total + trip
     if due-tick = ticks [ settle-transfer ]
+  ]
+end
+
+to choose-timed-trade [needs-cash?]
+  ; Quotes are pure observations: only the chosen offer reserves or injects funds.
+  let offers []
+  let desired (balance-level target-balance-percent) - available needs-cash?
+  if external-mode != "External only" and sharing-mode != "No sharing" and participating? [
+    set trade-attempts trade-attempts + 1
+    let partners other kiosks with [free-to-trade? and (unlimited-cash-hub? or available needs-cash? > minimum-reserve)]
+    if sharing-mode = "Network sharing" [ set partners partners with [relationship-neighbor? myself] ]
+    foreach sort partners [candidate ->
+      let amount peer-trade-amount candidate needs-cash?
+      if amount > 0.000000001 [
+        let paid amount * [commission-rate] of candidate * (1 - commission-subsidy-percent / 100)
+        let refill amount - ifelse-value needs-cash? [paid] [0]
+        set offers lput (list candidate amount (grid-distance-to candidate) refill paid) offers
+      ]
+    ]
+    if empty? offers [ set unmet-attempts unmet-attempts + 1 ]
+  ]
+  if external-mode != "Disabled" and external-access? and external-open? [
+    let budget max list 0 ((available (not needs-cash?)) - minimum-reserve)
+    let amount min (list desired budget external-max-amount)
+    if amount > 0.000000001 [
+      set offers lput (list nobody amount (external-travel-ticks + external-service-delay) amount 0) offers
+    ]
+  ]
+  if empty? offers [ stop ]
+  let complete filter [offer -> item 3 offer >= desired - 0.000000001] offers
+  if not empty? complete [ set offers complete ]
+  let fastest min map [offer -> item 2 offer] offers
+  set offers filter [offer -> item 2 offer = fastest] offers
+  let largest max map [offer -> item 3 offer] offers
+  set offers filter [offer -> abs (item 3 offer - largest) < 0.000000001] offers
+  let cheapest min map [offer -> item 4 offer] offers
+  set offers filter [offer -> abs (item 4 offer - cheapest) < 0.000000001] offers
+  let selected one-of offers
+  ifelse item 0 selected = nobody
+    [ book-external-transfer (item 1 selected) needs-cash? ]
+    [ book-transfer (item 0 selected) (item 1 selected) needs-cash? ]
+end
+
+to record-supported-trip [duration]
+  if duration > 0 and (service-supported? or not travel-closes-shop?) [
+    set supported-trip-count supported-trip-count + 1
   ]
 end
 
@@ -852,6 +1033,8 @@ to serve-request [amount withdrawal?]
     set tick-failed tick-failed + amount
     stop
   ]
+  ensure-company-resource withdrawal? amount
+  if not withdrawal? and available false < amount [ draw-float-credit (amount - available false) ]
   ifelse available withdrawal? >= amount [
     let cash-change ifelse-value withdrawal? [(- amount)] [amount]
     shift-balances cash-change
@@ -903,6 +1086,13 @@ to-report percent-served [kind]
 end
 
 to validate-controls
+  if not member? cash-hub-mode ["Disabled" "Tenfold" "Unlimited" "Spread capital"] or
+    not member? cash-hub-selection ["Highest degree" "Random" "Lowest degree"] [ error "Invalid cash hub policy." ]
+  if aggregator-coverage-count < 0 or aggregator-coverage-count != floor aggregator-coverage-count or
+    service-support-percent < 0 or service-support-percent > 100 or float-credit-limit < 0 [
+    error "Invalid aggregator coverage, shop-open support, or float credit limit."
+  ]
+  if not member? trading-rule ["Peer first" "Fastest full refill"] [ error "Invalid trading rule." ]
   if grid-cell-size < 1 or grid-cell-size > world-width or grid-cell-size != floor grid-cell-size [
     error "Grid cell size must be a whole patch count from 1 to the world width."
   ]
@@ -945,8 +1135,11 @@ to refresh-view
       set size ifelse-value participating? [1.6] [1.0]
       set shape ifelse-value (pending-transfer != nobody) ["circle 2"] ["circle"]
       if away? [ set shape "square" ]
+      if cash-hub? [ if not away? [ set shape "star" ] set size 2.3 ]
+      if aggregator-served? [ set color [232 210 91] ]
       set label ifelse-value show-balances?
         [(word (precision (available true) 1) "/" (precision (available false) 1))] [""]
+      if service-supported? [ set label word "S " label ]
     ]
     ask transfers with [not external?] [
       let counterparty partner
@@ -969,9 +1162,13 @@ to check-accounting
       available true < -0.000001 or available false < -0.000001] [
       error "Negative or overcommitted kiosk balance."
     ]
-    if abs (sum [cash] of kiosks - initial-cash - net-customer-cash - net-external-cash - subsidy-spent) > 0.000001 or
-      abs (sum [efloat] of kiosks - initial-efloat + net-customer-cash + net-external-cash) > 0.000001 [
+    if abs (sum [cash] of kiosks - initial-cash - net-customer-cash - net-external-cash - subsidy-spent - company-cash-injected) > 0.000001 or
+      abs (sum [efloat] of kiosks - initial-efloat + net-customer-cash + net-external-cash - company-efloat-injected - credit-drawn + credit-repaid) > 0.000001 [
       error "Market balances do not reconcile with customer, external and subsidy flows."
+    ]
+    if abs (credit-drawn - credit-repaid - sum [credit-outstanding] of kiosks) > 0.000001 or
+      any? kiosks with [credit-outstanding < -0.000001 or credit-outstanding > float-credit-limit + 0.000001] [
+      error "Float credit assets, repayments and outstanding debt do not reconcile."
     ]
     let peer-pending transfers with [not external?]
     let external-pending transfers with [external?]
@@ -1149,6 +1346,35 @@ Closure failures are lost original requests, with no retry or rerouting.</note>
 </plot>
     <note x="10" y="1970" width="1195" height="55" fontSize="12" markdown="false" textColorLight="-16777216" textColorDark="-1" backgroundLight="0" backgroundDark="0">Spring positions are synthetic geography, not measured locations. Geometry is fixed after Setup.
 Connected feasible partners are ranked by grid distance, then fee rate; remaining ties are random. Commissions are quoted at booking and paid at settlement.</note>
+    <note x="10" y="2050" width="1195" height="40" fontSize="19" markdown="false" textColorLight="-16777216" textColorDark="-1" backgroundLight="0" backgroundDark="0">COMPANY INTERVENTIONS | Capital, automatic refills, shop-open support and float credit</note>
+    <chooser x="10" y="2105" width="250" height="60" display="ui-cash-hub-mode" variable="ui-cash-hub-mode" current="0"><choice type="string" value="Disabled" /><choice type="string" value="Tenfold" /><choice type="string" value="Unlimited" /><choice type="string" value="Spread capital" /></chooser>
+    <chooser x="275" y="2105" width="250" height="60" display="ui-cash-hub-selection" variable="ui-cash-hub-selection" current="0"><choice type="string" value="Highest degree" /><choice type="string" value="Random" /><choice type="string" value="Lowest degree" /></chooser>
+    <chooser x="540" y="2105" width="250" height="60" display="ui-trading-rule" variable="ui-trading-rule" current="0"><choice type="string" value="Peer first" /><choice type="string" value="Fastest full refill" /></chooser>
+    <slider x="805" y="2105" width="400" height="60" display="ui-float-credit-limit" variable="ui-float-credit-limit" min="0" max="5000" default="0" step="250" direction="Horizontal" />
+    <slider x="10" y="2180" width="575" height="60" display="ui-aggregator-coverage-count" variable="ui-aggregator-coverage-count" min="0" max="100" default="0" step="1" direction="Horizontal" />
+    <slider x="605" y="2180" width="600" height="60" display="ui-service-support-percent" variable="ui-service-support-percent" min="0" max="100" default="0" step="5" direction="Horizontal" />
+    <monitor x="10" y="2255" width="185" height="55" display="Cash hubs" precision="0" fontSize="11">count kiosks with [cash-hub?]</monitor>
+    <monitor x="210" y="2255" width="185" height="55" display="Aggregator served" precision="0" fontSize="11">count kiosks with [aggregator-served?]</monitor>
+    <monitor x="410" y="2255" width="185" height="55" display="Shop-open coverage" precision="0" fontSize="11">count kiosks with [service-supported? or not travel-closes-shop?]</monitor>
+    <monitor x="610" y="2255" width="185" height="55" display="Initial extra capital" precision="1" fontSize="11">initial-support-cash + initial-support-efloat</monitor>
+    <monitor x="810" y="2255" width="185" height="55" display="Company top-ups" precision="1" fontSize="11">company-cash-injected + company-efloat-injected</monitor>
+    <monitor x="1010" y="2255" width="195" height="55" display="Float debt outstanding" precision="1" fontSize="11">sum [credit-outstanding] of kiosks</monitor>
+    <plot x="10" y="2330" width="580" height="250" display="Company top-ups (grants)" xAxis="completed ticks" yAxis="cumulative units" xMin="0" xMax="100" yMin="0" yMax="100" autoPlotX="true" autoPlotY="true" legend="true">
+      <setup></setup><update></update><pens>
+        <pen display="Cash" interval="1.0" mode="0" color="-2674135" inLegend="true"><setup></setup><update>plot company-cash-injected</update></pen>
+        <pen display="E-float" interval="1.0" mode="0" color="-13345367" inLegend="true"><setup></setup><update>plot company-efloat-injected</update></pen>
+      </pens>
+    </plot>
+    <plot x="610" y="2330" width="595" height="250" display="Float credit: draws, repayments and debt" xAxis="completed ticks" yAxis="e-float units" xMin="0" xMax="100" yMin="0" yMax="100" autoPlotX="true" autoPlotY="true" legend="true">
+      <setup></setup><update></update><pens>
+        <pen display="Drawn" interval="1.0" mode="0" color="-2674135" inLegend="true"><setup></setup><update>plot credit-drawn</update></pen>
+        <pen display="Repaid" interval="1.0" mode="0" color="-13345367" inLegend="true"><setup></setup><update>plot credit-repaid</update></pen>
+        <pen display="Outstanding" interval="1.0" mode="0" color="-10899397" inLegend="true"><setup></setup><update>plot sum [credit-outstanding] of kiosks</update></pen>
+      </pens>
+    </plot>
+    <note x="10" y="2600" width="1195" height="75" fontSize="12" markdown="false" textColorLight="-16777216" textColorDark="-1" backgroundLight="0" backgroundDark="0">Stars: cash hubs | Gold: aggregator-served | S: shop-open support. Existing positions and ties are fixed.
+Tenfold and Spread capital add the same total cash and e-float. Unlimited hubs and aggregators are company-backed guarantees; their actual top-ups are recorded.
+Aggregator coverage is capped at kiosk count; shop-open coverage is rounded to whole kiosks. Float credit is a loan, not a grant. Press Setup after changing controls.</note>
   </widgets>
   <info><![CDATA[## MOBILE-MONEY KIOSKS AND LIQUIDITY
 
@@ -1266,11 +1492,73 @@ fixed. There are no correlated shocks, customer retries, rerouting or households
 Customer requests are all-or-nothing. A closed shop loses the request before a
 balance check; other failures are classified as cash shortage or e-float shortage.
 
-At t: (1) settle orders due at or before t; (2) assess low balances/book exchanges
+At t: (1) settle due orders, apply company top-ups, repay surplus float debt and
+draw eligible float credit; (2) assess low balances/book exchanges
 in random kiosk order; (3) serve exogenous customer requests; (4) check accounting,
 record shortages/closures, update visuals and advance time. A duration d booked
 at t settles at t+d before that demand batch, affecting d batches when closed.
 All controls require Setup after changes; Go only reads the live balance-label switch.
+
+## COMPANY INTERVENTIONS AND BURDEN
+
+cash-hub-mode: Disabled, Tenfold, Unlimited or Spread capital. A cash hub is an
+existing kiosk, selected by Highest degree, Lowest degree (including isolates),
+or Random; degree ties are random. Its customers, ties and coordinates stay fixed.
+Tenfold starts that kiosk with 10 times starting-balance in EACH asset. Spread
+capital distributes the same extra 9 * starting-balance in each asset equally
+across all kiosks. Both have identical total initial funding. Thresholds remain
+percentages of each kiosk's actual holdings; the minimum reserve remains absolute.
+
+Unlimited supplies an unbounded company backstop, implemented as exact, recorded
+top-ups rather than an arbitrarily large number. The hub does not initiate refill
+trips. Its own customers are funded, and feasible peer bookings can obtain the
+requester's desired quantity subject to the requester's budget. Original ties,
+participation, commissions and the one-pending/one-booking-per-tick limits remain.
+There is no resource-matched spread control for unlimited backing.
+
+aggregator-coverage-count selects a seeded random subset of existing kiosks,
+capped at the kiosk population. No aggregator node is added. Coverage is nested:
+larger settings extend the same seeded assignment. Covered kiosks do not initiate
+refill trips. Automatic, instantaneous company grants maintain each free asset
+at least at starting-balance and fund any larger customer request. This assumes
+enough aggregator capacity to guarantee customer liquidity; it is an ideal upper
+bound, not a delivery fleet or a shared queue. Covered kiosks can still supply
+ordinary peer trades from their free balances, so spillovers remain possible.
+
+service-support-percent covers a seeded, nested subset, rounded to whole kiosks.
+They stay open on trips, with the SAME delays and reservations. This represents
+enough staff/delivery support for the selected kiosks, not an explicit courier
+fleet. The older travel-closes-shop? = false switch covers every kiosk. Fixed
+support slots, support kiosk-ticks, supported trips and travelling-while-open ticks
+record effort; they are not estimates of wages or money saved.
+
+trading-rule = Peer first retains distance-then-rate peer matching and the selected
+external-mode fallback rule. Fastest full refill considers feasible allowed peers
+and open, accessible outside service together. First retain offers whose net refill
+reaches the current target if any do; otherwise retain partial offers. Choose the
+shortest completion time, then largest net refill, then lowest requester-paid fee,
+then randomly. Outside service takes travel + service delay; peers take grid
+distance. Unavailable/closed providers are not future reservations, and no new
+outside-capacity limits or queues are introduced.
+
+float-credit-limit is a revolving, interest-free e-float line per ordinary kiosk;
+zero disables it. A low-float kiosk draws toward its target before rebalancing.
+An otherwise unaffordable customer deposit can also draw remaining credit. Each
+draw adds e-float AND an equal liability, never cash. At each tick, free e-float
+above the target and reserve repays debt. Draws are capped at the per-kiosk limit;
+there is no repayment deadline, interest, default or forced negative balance.
+Unpaid horizon-end debt remains a liability, not a grant. Company-backed hub and
+aggregator kiosks do not draw this separate credit line.
+
+The company funds interventions without additional agent/customer charges. Existing
+peer commissions still follow the commission/subsidy controls. Record initial
+support cash/e-float, separate hub/aggregator grants and refill events, actual
+coverage, support time/trips, and credit draws, repayments, peak/outstanding debt
+and debt exposure in e-float-unit ticks. Do not add these different burden units
+into a monetary cost or rank cost-effectiveness without prices. If coverage
+overlaps, unlimited-hub top-ups take ledger precedence over aggregator grants.
+Assignments use separate seeds and never rerun the layout or customer profiles.
+Press Setup after every parameter change.
 
 ## NETWORKS AND PORTABILITY
 
@@ -1307,7 +1595,7 @@ distributional outcomes. Reservations include cash fees owed by e-float buyers.
 Gray squares show closed shops, purple shows other external-pending kiosks, and
 amber arrows show peer commitments. The closure plot is the mean closed kiosks
 per completed batch. The grid and spring layout are model assumptions, not map data.
-The model has no operating expenses, endogenous participation, credit, repayment,
+The model has no priced operating expenses, endogenous participation, loan interest,
 default, bank congestion, reputation, learning or changing network ties. It tests
 conditional mechanisms rather than exact numerical policy effects.
 ]]></info>

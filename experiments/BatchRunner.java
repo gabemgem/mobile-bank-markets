@@ -39,6 +39,21 @@ public class BatchRunner {
         "subsidy-spent", "sum [commission-fee] of transfers", "sum [subsidized-fee] of transfers",
         "ifelse-value (initiated-count > 0) [peer-distance-total / initiated-count] [0]"
     };
+    static final String[] INTERVENTION_NAMES = {
+        "cash_hubs", "cash_hub_degree", "cash_hub_demand_weight", "aggregator_served", "service_supported", "initial_support_cash", "initial_support_efloat",
+        "hub_cash_injected", "hub_efloat_injected", "aggregator_cash_injected", "aggregator_efloat_injected",
+        "aggregator_refills", "supported_trips", "service_support_kiosk_ticks", "avoided_closure_ticks",
+        "credit_drawn", "credit_repaid", "credit_outstanding", "credit_peak_outstanding", "credit_exposure_ticks", "credit_limit_total"
+    };
+    static final String[] INTERVENTION_REPORTERS = {
+        "count kiosks with [cash-hub?]", "ifelse-value any? kiosks with [cash-hub?] [mean [count relationship-neighbors] of kiosks with [cash-hub?]] [-1]",
+        "ifelse-value any? kiosks with [cash-hub?] [mean [demand-weight] of kiosks with [cash-hub?]] [0]", "count kiosks with [aggregator-served?]",
+        "count kiosks with [service-supported? or not travel-closes-shop?]", "initial-support-cash", "initial-support-efloat",
+        "hub-cash-injected", "hub-efloat-injected", "aggregator-cash-injected", "aggregator-efloat-injected",
+        "aggregator-refills", "supported-trip-count", "service-support-kiosk-ticks", "avoided-closure-ticks",
+        "credit-drawn", "credit-repaid", "sum [credit-outstanding] of kiosks", "credit-peak-outstanding", "credit-exposure-ticks",
+        "float-credit-limit * count kiosks with [not aggregator-served? and not unlimited-cash-hub?]"
+    };
     static String[] concat(String[] a, String[] b) {
         String[] result = Arrays.copyOf(a, a.length+b.length);
         System.arraycopy(b, 0, result, a.length, b.length);
@@ -72,13 +87,13 @@ public class BatchRunner {
             boolean v2;
             try { v2 = "v2".equals(model.report("model-version")); }
             catch (org.nlogo.core.CompilerException ex) { v2 = false; }
-            String[] names = v2 ? concat(NAMES, V2_NAMES) : NAMES;
+            String[] names = v2 ? concat(concat(NAMES, V2_NAMES), INTERVENTION_NAMES) : NAMES;
             String[] reporters = REPORTERS.clone();
             if (v2) {
                 // Existing peer metrics retain their meaning when external transfers are present.
                 reporters[15] = "count transfers with [not external?]";
                 reporters[17] = "sum [quantity] of transfers with [not external?]";
-                reporters = concat(reporters, V2_REPORTERS);
+                reporters = concat(concat(reporters, V2_REPORTERS), INTERVENTION_REPORTERS);
             }
             if (header) {
                 out.write("run_id,status,error,seconds,setup_seconds,simulation_seconds,metrics_seconds," + String.join(",", names));

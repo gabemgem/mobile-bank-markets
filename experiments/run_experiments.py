@@ -26,7 +26,11 @@ V2_METRICS = ['external_started', 'external_settled', 'external_value', 'externa
               'external_pending_value', 'net_external_cash', 'closed_share',
               'closure_failed_count', 'closure_failed_value', 'cash_failed_count', 'efloat_failed_count',
               'commissions_earned', 'commissions_paid', 'subsidy_spent', 'pending_commissions',
-              'pending_subsidy', 'mean_peer_distance']
+              'pending_subsidy', 'mean_peer_distance',
+              'cash_hubs', 'cash_hub_degree', 'cash_hub_demand_weight', 'aggregator_served', 'service_supported', 'initial_support_cash', 'initial_support_efloat',
+              'hub_cash_injected', 'hub_efloat_injected', 'aggregator_cash_injected', 'aggregator_efloat_injected',
+              'aggregator_refills', 'supported_trips', 'service_support_kiosk_ticks', 'avoided_closure_ticks',
+              'credit_drawn', 'credit_repaid', 'credit_outstanding', 'credit_peak_outstanding', 'credit_exposure_ticks', 'credit_limit_total']
 METRICS = V1_METRICS.copy()
 
 
