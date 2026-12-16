@@ -18,12 +18,17 @@ average service, while some networks lose service and subsidy gains are smaller.
 Response curves, paired comparisons and subsidy costs show how those findings vary.
 The [study guide](experiments/POLICY_STUDY.md) documents the design and reproducible analysis.
 
+[Company intervention experiments](experiments/INTERVENTIONS.md) compare capital
+placement, guaranteed liquidity, service continuity, refill rules and float credit.
+Their specification records funding, coverage and debt separately, without assuming
+prices for delivery, staffing or company capital.
+
 ## Model versions
 
 | Version | What it contains |
 | --- | --- |
 | [V1 — abstract model](MobileBankMarkets_v1.nlogox) | Preserved peer-sharing model: equal initial balances, uniform customer traffic, alternating deposit/withdrawal tendencies, reserved balances, and a 0–2 tick settlement delay. No external rebalancing or shop closure. |
-| [V2 — policy model](MobileBankMarkets_v2.nlogox) | Adds external rebalancing, unequal demand, spring-layout grid travel, and optional shop closure. Agents choose feasible partners by distance, then commission. Uniform or varied supplier fees and external fee subsidies track who pays. |
+| [V2 — policy model](MobileBankMarkets_v2.nlogox) | External rebalancing, unequal demand, grid travel/closure and commissions. Company policies cover cash hubs, aggregator service, shop-open support, float credit and time-aware trading. |
 
 V1 is the simple sandbox for exploring network liquidity sharing. V2 extends that
 foundation for policy comparisons, with explicit geography and commission assumptions. Both accept the same synthetic libraries and retain data-free random

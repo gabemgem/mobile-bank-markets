@@ -172,8 +172,11 @@ to the local market. Accounting enforces `supplier income = requester payments +
 subsidy spending` and includes subsidy spending in the market cash ledger. E-float
 is unaffected by commission payments. The policy effect combines lower requester
 costs and additional cash; it should not be described as a pure information or
-matching intervention. No credit, bargaining, endogenous participation or other
-operating costs are included.
+matching intervention. Optional company-funded policies are specified in the
+[intervention guide](INTERVENTIONS.md): finite/unlimited cash hubs, aggregator
+service, partial shop-open support, time-aware routing and revolving float credit.
+There is no bargaining, endogenous participation, priced operating cost, interest
+or default.
 
 ## Outputs and visual interpretation
 

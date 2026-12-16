@@ -1,5 +1,9 @@
 # Running synthetic experiments
 
+The [company intervention guide](INTERVENTIONS.md) covers cash hubs, aggregator
+coverage, shop-open support, refill settings, time-aware routing and float credit,
+with resource/effort ledgers and a benchmark-first pilot workflow.
+
 For the large v2 comparison across all 920 synthetic graphs, see the
 [large policy study guide](POLICY_STUDY.md). Preparation, benchmarking and runtime
 estimation are separate from explicit batch execution; the core design has

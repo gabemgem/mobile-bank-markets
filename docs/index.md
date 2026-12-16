@@ -20,7 +20,7 @@ Mobile-money kiosks connect cash-based local economies to electronic accounts. A
 | Version | What it contains |
 | --- | --- |
 | [V1 — abstract model](https://github.com/gabemgem/mobile-bank-markets/blob/main/MobileBankMarkets_v1.nlogox) | Preserved peer-sharing model: equal initial balances, uniform customer traffic, alternating deposit/withdrawal tendencies, reserved balances, and a 0–2 tick settlement delay. No external rebalancing or shop closure. |
-| [V2 — policy model](https://github.com/gabemgem/mobile-bank-markets/blob/main/MobileBankMarkets_v2.nlogox) | Adds external rebalancing, unequal demand, spring-layout grid travel, and optional shop closure. Agents choose feasible partners by distance, then commission. Uniform or varied supplier fees and external fee subsidies track who pays. |
+| [V2 — policy model](https://github.com/gabemgem/mobile-bank-markets/blob/main/MobileBankMarkets_v2.nlogox) | External rebalancing, unequal demand, grid travel/closure and commissions. Company policies cover cash hubs, aggregator service, shop-open support, float credit and time-aware trading. |
 
 V1 is the simple sandbox for exploring network liquidity sharing. V2 extends that
 foundation for policy comparisons, with explicit geography and commission assumptions. Both accept the same synthetic libraries and retain data-free random
@@ -81,6 +81,11 @@ service, while some networks lose service and subsidy gains are smaller. Respons
 curves, paired comparisons and subsidy costs show how those findings vary. The
 [study guide](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/POLICY_STUDY.md)
 documents the design and reproducible analysis.
+
+[Company intervention experiments](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/INTERVENTIONS.md)
+compare capital placement, guaranteed liquidity, service continuity, refill rules
+and float credit. Their specification records funding, coverage and debt separately,
+without assuming prices for delivery, staffing or company capital.
 
 The [experiment guide](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/RUNNING.md) explains benchmarking, configuring studies, running and resuming batches, and exporting aggregate results. The original OAT/LHS/grid configurations use v1 and synthetic random networks. The `v2-*` configurations select v2 explicitly and use the public synthetic library. No survey data are required.
 
