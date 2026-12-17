@@ -162,6 +162,11 @@ longest remaining batches first into a bounded pool of worker slots.
 
 ## Outputs and checks
 
+The completed full study is exported by `analyze_interventions.py` to the
+[intervention dashboard](../docs/results/interventions/). The
+[analysis and dashboard guide](INTERVENTION_RESULTS.md) describes validation,
+aggregation, burden units and the reproducible export command.
+
 Raw designs, attempts, trajectories and logs stay in ignored `results/`.
 `pilot-summary.csv` gives service, closure, paired changes versus peer-first and
 same-rule baselines, and separate resource/effort/debt measures. SD is descriptive

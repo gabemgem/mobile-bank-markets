@@ -15,6 +15,28 @@ Mobile-money kiosks connect cash-based local economies to electronic accounts. A
 
 [Explore experiment results](results/) · [Synthetic network generation](synthetic-networks/) · [Run experiments](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/RUNNING.md) · [Network data guide](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/NETWORKS.md)
 
+The [company intervention dashboard](results/interventions/) explores
+1,688,000 simulations of cash hubs, aggregator guarantees, shop-open support,
+float credit and refill settings. Filter by network generator, market size and
+trading rule, and compare paired service effects with the resources each policy assumes.
+Paired statistical comparisons show simulation-seed confidence intervals and
+multiple-comparison-adjusted p-values for selected intervention families.
+
+The [liquidity policy pilot](results/policy-pilot/) compares network sharing,
+external rebalancing and commission subsidies, with paired outcomes across synthetic
+networks and measured runtime estimates for larger studies.
+
+The [full policy study results](results/policy-study/) compare 147,200 runs
+across both synthetic network generators. Sharing with external fallback improves
+average service, while some networks lose service and subsidy gains are smaller.
+Response curves, paired comparisons and subsidy costs show how those findings vary.
+The [study guide](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/POLICY_STUDY.md) documents the design and reproducible analysis.
+
+[Company intervention experiments](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/INTERVENTIONS.md) compare capital
+placement, guaranteed liquidity, service continuity, refill rules and float credit.
+Their specification records funding, coverage and debt separately, without assuming
+prices for delivery, staffing or company capital.
+
 ## Model versions
 
 | Version | What it contains |
@@ -70,22 +92,6 @@ The experiment harness supports three complementary designs:
 | Grid | Compare every combination of selected parameter levels. |
 
 Repeated simulation seeds capture variation in synthetic networks and customer demand. The [results dashboard](results/) displays numerical response curves, scatter plots, and heatmaps, together with parameter settings and variation across seeds. Performance benchmarks help estimate study runtime before larger experiments.
-
-The [liquidity policy pilot](results/policy-pilot/) compares network sharing,
-external rebalancing and commission subsidies, with paired outcomes across synthetic
-networks and measured runtime estimates for larger studies.
-
-The [full policy study results](results/policy-study/) compare 147,200 runs across
-both synthetic network generators. Sharing with external fallback improves average
-service, while some networks lose service and subsidy gains are smaller. Response
-curves, paired comparisons and subsidy costs show how those findings vary. The
-[study guide](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/POLICY_STUDY.md)
-documents the design and reproducible analysis.
-
-[Company intervention experiments](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/INTERVENTIONS.md)
-compare capital placement, guaranteed liquidity, service continuity, refill rules
-and float credit. Their specification records funding, coverage and debt separately,
-without assuming prices for delivery, staffing or company capital.
 
 The [experiment guide](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/RUNNING.md) explains benchmarking, configuring studies, running and resuming batches, and exporting aggregate results. The original OAT/LHS/grid configurations use v1 and synthetic random networks. The `v2-*` configurations select v2 explicitly and use the public synthetic library. No survey data are required.
 
