@@ -1,7 +1,8 @@
 # Full intervention-study results
 
 The dashboard at `docs/results/interventions/` presents the completed
-1,688,000-run design: 46 batches, 920 public synthetic networks, 20 matched seeds,
+1,688,000-run intervention design plus 36,800 matched external-only controls:
+46 batches in each study, 920 public synthetic networks, 20 matched seeds,
 1,000 ticks and both routing rules. Network size ranges from 2–24 operators.
 No real survey files are needed or exported. Both NetLogo model files are unchanged.
 
@@ -10,7 +11,7 @@ No real survey files are needed or exported. Both NetLogo model files are unchan
 From `ABM/`, using Python 3.10+ and the matching study inputs:
 
 ```powershell
-python experiments/analyze_interventions.py --source results/v2-interventions-2026-12-15-final --dest docs/results/interventions/data
+python experiments/analyze_interventions.py --source results/v2-interventions-2026-12-15-final --controls results/v2-external-controls-final --dest docs/results/interventions/data
 python -m unittest discover -s experiments -p 'test_*.py'
 node --test tests/pairwise_stats.test.cjs
 python experiments/sync_project_page.py
@@ -27,7 +28,7 @@ The exporter refuses incomplete/unexpected run IDs, changed controls, failed
 statuses, non-finite metrics, mismatched frozen inputs or unequal paired customer
 demand. It reconciles cash, float, credit, commissions and pending transfers,
 recalculates service, checks population/request counts and verifies the full
-aggregator guarantee. The 84,400 graph/policy/routing outcomes are derived from
+aggregator guarantee. The 86,240 graph/policy/routing outcomes (before full-coverage aliases) are derived from
 the validated final snapshots; intermediate trajectories are not analyzed here.
 
 ## Reading the comparisons
@@ -39,8 +40,24 @@ The all-size comparison weights each size equally because the library contains
 transaction volume. Keep the pooled primary and corrected hub sensitivity
 generators separate; they are alternative structural assumptions.
 
-The reference selector separates an intervention's effect under the same routing
-rule from its combined effect relative to peer-first/no added intervention.
+The default reference is **external-only rebalancing**: no peer sharing and no
+added company intervention. It retains 50% outside-provider access, 3+1 ticks of
+travel/service, opening for 8/12 ticks, and the 500 exchange limit. Both routing
+labels are run explicitly, using the original model and network library.
+
+The selector also retains **sharing plus external fallback, same routing** and
+**sharing plus external fallback, peer first**. These are the original references.
+Relative to external-only, a supported-sharing scenario combines the effect of
+sharing with its added intervention. Relative to sharing plus external, it measures
+the incremental effect of that intervention. A loss against the latter need not
+be a loss against external-only. Zero support/credit in the numerical curves still
+includes sharing. The outlined refill cell marks default sharing parameters, not
+necessarily zero gain against the selected reference.
+
+The external-only scenario is itself selectable in the policy table, network
+plots and statistical comparison family. Its paired gain against itself is zero.
+Changing the common reference preserves policy-versus-policy differences, tests
+and intervals when the compared policies and eligible cohort are unchanged.
 Service is the fraction of requested deposit/withdrawal **value** served, distinct
 from the fraction of transaction **counts** served. It does not measure GDP.
 
@@ -67,7 +84,7 @@ differ through rounding to whole kiosks.
 
 - `metadata.json`: fixed controls, case changes, metric units/notes, source hashes,
   synthetic network structure and validation checks.
-- `summaries.json` and `summary.csv`: 4,576 size/scenario/routing summary cells.
+- `summaries.json` and `summary.csv`: 4,672 size/scenario/routing summary cells.
   Size `0` denotes the equal-weight all-size aggregate.
 - `graphs-<generator>-<block>.json`: graph means, fetched lazily only for the
   selected intervention block. Arrays have an explicit `fields` schema.
@@ -134,3 +151,45 @@ numeric references in its Node tests were checked against R 4.5.0 `pt`, `qt`,
 
 Method references: [paired observations (NIST)](https://www.itl.nist.gov/div898/handbook/prc/section3/prc311.htm)
 and [multiple-comparison adjustment (R)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html).
+
+
+## Run the matched external-only controls
+
+The original 1,688,000 intervention runs are reused without modification. The
+sidecar runner copies their frozen inputs into its own ignored output directory,
+then dispatches 46 resumable batches through at most eight workers. Both routing
+labels are included: 920 graphs × 20 seeds × 2 rules = 36,800 additional runs.
+There is no performance benchmark step.
+
+```powershell
+python experiments/external_controls.py run --source results/v2-interventions-2026-12-15-final --out results/v2-external-controls-final --workers 8
+Get-Content results/v2-external-controls-final/status.json
+Get-Content results/v2-external-controls-final/stdout.log -Tail 12
+```
+
+The default Java paths target the existing Java 11 and NetLogo 7.0.3 installation;
+`--java`, `--javac` and `--netlogo-home` can override them. JVM settings are
+`-Xms64m -Xmx1024m -XX:ActiveProcessorCount=1`. Run the same command to resume;
+completed checkpoints are retained and changed frozen inputs are rejected.
+`full/<batch>/attempts.csv` provides per-run checkpoints while a batch is active.
+The exporter requires every control batch to complete successfully, validates
+all frozen input hashes and design fields, and checks the same financial ledgers
+as the original study. `metadata.json` distinguishes intervention/control counts
+and records hashes for both sets of result files. No raw runs are published.
+
+
+To wait for completion and refresh the local dashboard automatically, run this
+in a second terminal while the controls run:
+
+```powershell
+python experiments/publish_external_controls.py --source results/v2-interventions-2026-12-15-final --controls results/v2-external-controls-final --previous docs/results/interventions/data --wait
+Get-Content results/v2-external-controls-final/publication.json
+```
+
+The publisher exports into an ignored staging directory, verifies that every
+existing graph/summary/seed field is unchanged, checks paired external gains,
+then replaces complete dashboard data files with metadata last. It does not
+commit, push or deploy the site. On failure, inspect `publication.json`; the
+previous dashboard data remain available. While controls are pending, the page
+shows the existing sharing reference and enables external-only automatically
+once the validated metadata is available.

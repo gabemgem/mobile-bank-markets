@@ -1,10 +1,10 @@
 /* Validated static summaries; no observed-market data or external services. */
 'use strict';
 const $ = id => document.getElementById(id);
-const state = {family:'pooled', n:0, rule:'peer', reference:'rule', focus:'spread', response:'gain', bounds:false, lever:'support', reserve:100, tab:'overview'};
+const state = {family:'pooled', n:0, rule:'peer', reference:'external', focus:'spread', response:'gain', bounds:false, lever:'support', reserve:100, tab:'overview'};
 const palette = ['#08776f','#b65c28','#316a9b','#855b91','#807520','#b54d69','#406a4b','#635ec0','#4d8189','#8c623a'];
-const lineCases = ['baseline','spread','cash-tenfold-highest','cash-tenfold-random','cash-tenfold-lowest','support-50','support-100','credit-500','credit-1000','cash-unlimited-highest','cash-unlimited-random','cash-unlimited-lowest','aggregator-1','aggregator-4','aggregator-full'];
-const selected = new Set(['baseline','spread','cash-tenfold-highest','support-100','credit-1000']);
+const lineCases = ['external','baseline','spread','cash-tenfold-highest','cash-tenfold-random','cash-tenfold-lowest','support-50','support-100','credit-500','credit-1000','cash-unlimited-highest','cash-unlimited-random','cash-unlimited-lowest','aggregator-1','aggregator-4','aggregator-full'];
+const selected = new Set(['external','baseline','spread','cash-tenfold-highest','support-100','credit-1000']);
 const burdenLabels = {density:'Network density', cash_grant:'Company cash grants / kiosk',float_grant:'Company float grants / kiosk',initial_cash:'Extra initial cash / kiosk',credit_debt:'Outstanding float debt / kiosk',staff:'Supported kiosk count',client_pct:'Aggregator coverage (%)'};
 let meta, summaries, lookup, graphRows = [], graphRequest = 0;
 const chunkCache = new Map();
@@ -29,6 +29,7 @@ async function getJSON(path) {
 function description(name) {
   const c = meta.cases[name], settings = c.settings;
   switch(c.block) {
+    case 'external': return 'Operators rebalance only with an outside provider; peer trading is disabled. Outside access is 50%, service is open 8 of every 12 ticks, travel plus service takes 3+1 ticks, and each exchange is capped at 500. No added intervention or subsidy.';
     case 'baseline': return 'Network sharing with external fallback, ordinary commissions, and no added company intervention. The trading-rule control determines how feasible sources are chosen.';
     case 'cash-tenfold': return 'One existing operator starts with 5,000 cash and 5,000 float. Its original ties, location and customer profile are retained. Total extra capital matches the spread control.';
     case 'cash-unlimited': return 'One existing operator receives continuing company-funded cash/float top-ups. Original ties and booking limits still constrain sharing. This is an unlimited-funding upper bound.';
@@ -53,7 +54,7 @@ function populateFocus() {
     if (!groups.has(c.block)) groups.set(c.block,[]);
     groups.get(c.block).push([name,c.label]);
   }
-  const titles = {baseline:'Reference',spread:'Matched capital control','cash-tenfold':'Finite cash hubs','cash-unlimited':'Unlimited cash hubs',aggregator:'Aggregator guarantees',support:'Shop-open support',credit:'Float credit',refill:'Refill settings'};
+  const titles = {external:'External-only control',baseline:'Sharing without added support',spread:'Matched capital control','cash-tenfold':'Finite cash hubs','cash-unlimited':'Unlimited cash hubs',aggregator:'Aggregator guarantees',support:'Shop-open support',credit:'Float credit',refill:'Refill settings'};
   $('focus').innerHTML = [...groups].map(([group,options]) => `<optgroup label="${esc(titles[group])}">${options.map(([name,label]) => `<option value="${esc(name)}">${esc(label)}</option>`).join('')}</optgroup>`).join('');
   if (!cell(state.focus) || !visibleScenario(state.focus)) state.focus = 'spread';
   $('focus').value = state.focus;
@@ -76,7 +77,7 @@ function renderCards() {
   $('cards').innerHTML = cards.map(([number,label,sub]) => `<article><span class="number">${number}</span><span class="label">${esc(label)}</span><span class="sub">${esc(sub)}</span></article>`).join('');
   $('focus-description').textContent = description(state.focus);
   const population = state.n ? `20 graphs of ${state.n} kiosks` : '460 graphs, equally weighted across sizes 2–24';
-  $('selection-note').textContent = `${state.family === 'pooled' ? 'Pooled primary generator' : 'Corrected hub sensitivity generator'} · ${population} · Gains compare matched graph/seed runs. The focus case has ${r.graphs} eligible graphs. “pp” means percentage points.`;
+  $('selection-note').textContent = `${state.family === 'pooled' ? 'Pooled primary generator' : 'Corrected hub sensitivity generator'} · ${population} · Gains compare matched graph/seed runs. The focus case has ${r.graphs} eligible graphs. Reference: ${$('reference').selectedOptions[0].textContent}. “pp” means percentage points.`;
 }
 
 function frame(id,xDomain,yDomain,xLabel,yLabel,xTicks) {
@@ -144,7 +145,7 @@ function renderCoverage() {
   $('coverage-description').textContent=lever==='aggregator'?'Each curve keeps market size fixed as the number of guaranteed clients increases. The endpoint at full coverage is an ideal guarantee, with continuing company cash and float funding.':lever==='credit'?'Each curve varies the revolving float-credit cap while keeping market size fixed. Initial cash is unchanged; unused capacity is not a grant.':'Each curve varies the share of kiosks that remain open while rebalancing. Requested percentages round to whole kiosks, so small markets can have repeated actual coverage.';
   lineChart('coverage-chart',series,labels[lever],responseLabel(),{absolute:state.response==='service',xTicks:xs.filter(x=>lever!=='aggregator'||x<=Math.max(...sizes))});
   $('coverage-legend').innerHTML=series.map(s=>`<span><i class="swatch" style="background:${s.color}"></i>${esc(s.label)}</span>`).join('');
-  $('coverage-note').textContent=`${state.n?'Selected market size':'Representative sizes shown separately; select a specific size above for any size from 2–24'}. Zero coverage or credit is the matched no-intervention case. Each curve keeps its comparison graphs fixed.`;
+  $('coverage-note').textContent=`${state.n?'Selected market size':'Representative sizes shown separately; select a specific size above for any size from 2–24'}. Zero coverage or credit retains network sharing plus external fallback. Its gain against external-only includes the effect of sharing. Each curve keeps its comparison graphs fixed.`;
 }
 
 function refillName(trigger,target,reserve) {return trigger===25 && target===50 && reserve===100?'baseline':`refill-${trigger}-${target}-${reserve}`;}
@@ -213,13 +214,14 @@ function renderSettings() {
   const rows=extra.map(([name,current,reference])=>`<tr><td>${esc(name)}</td><td>${esc(current)}</td><td>${esc(reference)}</td></tr>`);
   for(const [name,value] of Object.entries(active)){
     if(excluded.has(name))continue;
-    const baseValue=name==='trading-rule'?'Peer first':meta.base[name];
+    const referenceSettings=state.reference==='external'?(meta.cases.external?.settings??{}):{};
+    const baseValue=name==='trading-rule'?(state.reference==='peer'?'Peer first':(state.rule==='peer'?'Peer first':'Fastest full refill')):(referenceSettings[name]??meta.base[name]);
     const variants=comparing?pairPolicies.map(policy=>meta.cases[policy].settings[name]??value):[value];
     const current=new Set(variants.map(display)).size===1?display(variants[0]):variants.map((v,i)=>`${String.fromCharCode(65+i)}: ${display(v)}`).join(' · ');
     const changed=variants.some(v=>display(v)!==display(baseValue));
     rows.push(`<tr class="${changed?'changed':''}"><td>${esc(name.replaceAll('-',' '))}</td><td>${esc(current)}</td><td>${esc(display(baseValue))}</td></tr>`);
   }
-  $('settings-table').innerHTML=`<thead><tr><th>Parameter</th><th>${comparing?'Compared policies':'Focus intervention'}</th><th>No-intervention reference</th></tr></thead><tbody>`+rows.join('')+'</tbody>';
+  $('settings-table').innerHTML=`<thead><tr><th>Parameter</th><th>${comparing?'Compared policies':'Focus intervention'}</th><th>Selected gain reference</th></tr></thead><tbody>`+rows.join('')+'</tbody>';
 }
 
 function focusCase(name) {
@@ -262,10 +264,18 @@ async function init() {
     const [metadata,table]=await Promise.all([getJSON('data/metadata.json'),getJSON('data/summaries.json')]);
     meta=metadata;summaries=decode(table);lookup=new Map(summaries.map(r=>[key(r.family,r.n,r.scenario,r.rule),r]));
     for(let n=2;n<=24;n++)$('size').add(new Option(`${n} kiosks`,String(n)));
+    if(!meta.cases.external){
+      state.reference='rule';$('reference').value='rule';
+      $('reference').querySelector('[value="external"]').disabled=true;
+      $('reference-status').textContent='Matched external-only controls are running. Existing results remain available against sharing plus external fallback; this page will enable external-only when the validated export is ready.';
+      $('reference-status').hidden=false;
+      const waiting=setInterval(async()=>{try{const latest=await getJSON(`data/metadata.json?check=${Date.now()}`);if(latest.cases.external){clearInterval(waiting);const readyURL=new URL(location.href);readyURL.searchParams.set('reference','external');location.replace(readyURL);}}catch{}},30000);
+    }
+    $('run-count').textContent=fmt(meta.runs,0);
     const query=new URLSearchParams(location.search);
     for(const [id,field] of [['family','family'],['size','n'],['rule','rule'],['reference','reference'],['response','response'],['lever','lever'],['reserve','reserve']]){
       const value=query.get(id);
-      if(value!==null && [...$(id).options].some(o=>o.value===value)){$(id).value=value;state[field]=['n','reserve'].includes(field)?Number(value):value;}
+      if(value!==null && [...$(id).options].some(o=>o.value===value&&!o.disabled)){$(id).value=value;state[field]=['n','reserve'].includes(field)?Number(value):value;}
     }
     if(meta.cases[query.get('focus')])state.focus=query.get('focus');
     if(['overview','compare','coverage','refill','networks'].includes(query.get('tab')))state.tab=query.get('tab');

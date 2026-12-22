@@ -11,15 +11,16 @@ requests fixed for each graph/seed. No universal hub node is added. Assign
 interventions after layout/profile initialization, using separate seeded streams.
 Coverage is nested as its requested level increases.
 
-The reference is network sharing with external fallback, uniform 1% commissions
-and no fee subsidy. Outside access is 50%, travel/service is 3+1 ticks, opening is
+The dashboard defaults to matched external-only rebalancing as its reference.
+The original sharing reference remains selectable: network sharing with external
+fallback, uniform 1% commissions and no fee subsidy. Outside access is 50%, travel/service is 3+1 ticks, opening is
 8/12 ticks and the per-swap limit is 500. No new outside-provider inventory,
 capacity, queue or access experiments are included. Market demand is two requests
 per kiosk per tick, with the existing heterogeneity. Starting cash/e-float is 500
 each; trigger/target/reserve is 25%/50%/100.
 
 Companies fund interventions without additional operator/customer charges.
-Existing peer commissions remain unchanged as a common baseline. Record resources
+Existing peer commissions remain unchanged whenever sharing is enabled. Record resources
 and effort separately; their different units cannot be summed into a monetary
 cost-effectiveness score without prices.
 

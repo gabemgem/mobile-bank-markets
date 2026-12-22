@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Explore 1,688,000 synthetic-network simulations of cash hubs, aggregators, shop-open support, refill rules and float credit.">
+  <meta name="description" content="Explore 1,688,000 intervention simulations and 36,800 matched external-only controls of cash hubs, aggregators, shop-open support, refill rules and float credit.">
   <title>Liquidity interventions · Mobile Bank Markets</title>
   <link rel="stylesheet" href="dashboard.css">
 </head>
@@ -14,7 +14,9 @@
     <p class="eyebrow">COMPLETED STUDY / LIQUIDITY INTERVENTIONS</p>
     <h1>What keeps kiosks serving?</h1>
     <p class="intro">More capital, a reliable refill, or a shop that stays open. Explore how these choices change the customer value served across different kiosk networks.</p>
-    <div class="study-facts"><span><b>1,688,000</b> simulations</span><span><b>920</b> synthetic networks</span><span><b>20</b> matched seeds</span><span><b>1,000</b> ticks per run</span></div>
+    <div class="study-facts"><span><b id="run-count">1,724,800</b> simulations</span><span><b>920</b> synthetic networks</span><span><b>20</b> matched seeds</span><span><b>1,000</b> ticks per run</span></div>
+    <p class="scope">Gains default to matched external-only rebalancing. The earlier sharing-plus-external references remain available above the charts. The study contains 1,688,000 intervention runs plus 36,800 added control runs.</p>
+    <p class="scope" id="completed-reference-summary">Across all sizes under the pooled primary generator, external-only rebalancing serves 38.02% of requested value. Sharing plus external fallback serves 43.76% with peer-first routing and 46.92% with time-aware routing. Both generators have complete matched controls.</p>
     <p class="scope">Conditional model comparisons, not numerical forecasts for surveyed markets. Unlimited hubs and aggregator guarantees assume continuing company funding.</p>
   </section>
 
@@ -24,8 +26,9 @@
     <label>Network generator<select id="family"><option value="pooled">Pooled · primary</option><option value="corrected_hub">Corrected hub · sensitivity</option></select></label>
     <label>Market size<select id="size"><option value="0">All sizes · 2–24 kiosks</option></select></label>
     <label>Trading rule<select id="rule"><option value="peer">Peer first</option><option value="timed">Fastest full refill</option></select></label>
-    <label>Compare gains with<select id="reference"><option value="rule">Same routing, no intervention</option><option value="peer">Peer-first, no intervention</option></select></label>
+    <label>Compare gains with<select id="reference"><option value="external">External-only rebalancing · default</option><option value="rule">Sharing + external · same routing</option><option value="peer">Sharing + external · peer first</option></select></label>
   </section>
+  <p id="reference-status" class="selection-note" role="status" hidden></p>
   <p id="selection-note" class="selection-note"></p>
 
   <section class="focus-row"><div><p class="eyebrow">FOCUS INTERVENTION</p><label class="sr-only" for="focus">Focus intervention</label><select id="focus"></select></div><p id="focus-description"></p></section>
@@ -79,10 +82,10 @@
   </section>
 
   <section id="refill" role="tabpanel" aria-labelledby="tab-refill" hidden>
-    <div class="section-head"><div><p class="eyebrow">JOINT PARAMETER SWEEP</p><h2>When should an operator refill?</h2></div><label>Minimum outgoing reserve<select id="reserve"><option value="0">0</option><option value="100" selected>100 · reference</option><option value="200">200</option></select></label></div>
+    <div class="section-head"><div><p class="eyebrow">JOINT PARAMETER SWEEP</p><h2>When should an operator refill?</h2></div><label>Minimum outgoing reserve<select id="reserve"><option value="0">0</option><option value="100" selected>100 · default</option><option value="200">200</option></select></label></div>
     <p>All 27 combinations of trigger, target and reserve were tested. Other added interventions are off. Click a cell to inspect that setting and make it the focus intervention.</p>
     <div class="heatmap-layout"><div id="refill-map"></div><aside id="refill-detail" class="detail-card"></aside></div>
-    <p class="chart-note">Blue indicates a gain; orange indicates a loss. The outlined reference is trigger 25%, target 50%, reserve 100. “Earlier refill” need not mean better service when travel closes the shop.</p>
+    <p class="chart-note">Blue indicates a gain; orange indicates a loss. The outlined default sharing setting is trigger 25%, target 50%, reserve 100. “Earlier refill” need not mean better service when travel closes the shop.</p>
   </section>
 
   <section id="networks" role="tabpanel" aria-labelledby="tab-networks" hidden>
@@ -96,7 +99,7 @@
     <p class="eyebrow">MODEL ASSUMPTIONS, IN VIEW</p><h2>What is held fixed?</h2>
     <p id="settings-note">Changes for the focus intervention are highlighted below. Operators face the same requested transactions, network ties and kiosk locations in every matched comparison.</p>
     <details open><summary>Active parameters and reference settings</summary><div class="table-scroll settings-scroll"><table id="settings-table"></table></div></details>
-    <div class="explanation-grid"><article><h3>A matched capital control</h3><p>A finite cash hub starts with 10× its ordinary cash and float. Spreading capital distributes the same extra 4,500 cash and 4,500 float across the original kiosks. An unlimited hub has no equal-budget spread control.</p></article><article><h3>Reading the statistics</h3><p>Customer value served is successful deposit plus withdrawal value divided by requested value. Seeds are averaged within a graph, then graphs are weighted equally. All-size results weight each market size equally. Quantiles describe graph variation, not confidence intervals.</p></article><article><h3>Intervention burden</h3><p>Companies fund the added interventions. Grants, initial capital, staffing coverage and repayable credit are separate burdens. No staffing prices or monetary cost-effectiveness ranking are assumed. Ordinary peer commissions remain in the common reference.</p></article></div>
+    <div class="explanation-grid"><article><h3>A matched capital control</h3><p>A finite cash hub starts with 10× its ordinary cash and float. Spreading capital distributes the same extra 4,500 cash and 4,500 float across the original kiosks. An unlimited hub has no equal-budget spread control.</p></article><article><h3>Reading the statistics</h3><p>Customer value served is successful deposit plus withdrawal value divided by requested value. Seeds are averaged within a graph, then graphs are weighted equally. All-size results weight each market size equally. Quantiles describe graph variation, not confidence intervals.</p></article><article><h3>Intervention burden</h3><p>Companies fund the added interventions. Grants, initial capital, staffing coverage and repayable credit are separate burdens. No staffing prices or monetary cost-effectiveness ranking are assumed. Ordinary peer commissions apply whenever sharing is enabled. External-only has no peer trades or peer commissions.</p></article></div>
     <details><summary>Study design, network type and validation</summary><div id="provenance"></div><p>The networks are undirected <strong>mutual stated willingness-to-trade</strong> ties. The primary pooled structural ERGM generator and corrected hub alternative are synthetic draws, not observed survey networks. <a href="../../synthetic-networks/">Read the network-generation methods</a>.</p><p><a href="data/summary.csv" download>Download all size/scenario summaries</a> · <a href="data/metadata.json">Data dictionary and provenance</a> · <a href="https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/INTERVENTIONS.md">Exact intervention mechanisms</a></p></details>
   </section>
   </div>
