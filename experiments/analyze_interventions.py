@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 import statistics as stats
 
+import external_controls as controls_study
 import intervention_study as study
 import run_experiments as h
 
@@ -17,7 +18,7 @@ METRICS = ['service', 'deposit_service', 'withdrawal_service', 'transaction_serv
            'initial_cash', 'initial_float', 'clients', 'client_pct', 'staff', 'staff_pct',
            'staff_ticks', 'open_travel_ticks', 'supported_trips', 'credit_drawn',
            'credit_repaid', 'credit_debt', 'credit_peak', 'credit_line', 'credit_exposure',
-           'peer_trades', 'external_trades', 'hub_degree', 'hub_traffic']
+           'peer_trades', 'external_trades', 'hub_degree', 'hub_traffic', 'gain_external']
 RAW = ['service_pct', 'deposit_service_pct', 'withdrawal_service_pct', 'closed_share',
        'requested_count', 'served_count', 'deposit_requested_value', 'withdrawal_requested_value',
        'deposit_served_value', 'withdrawal_served_value', 'closure_failed_count', 'cash_failed_count',
@@ -31,7 +32,8 @@ RAW = ['service_pct', 'deposit_service_pct', 'withdrawal_service_pct', 'closed_s
        'external_pending', 'n_kiosks', 'n_links', 'cash_hub_degree', 'cash_hub_demand_weight']
 GRAPH_FIELDS = ['graph', 'scenario', 'rule'] + METRICS
 SPREAD = ['service_q10', 'service_q90', 'rule_q10', 'rule_q90', 'rule_harm', 'rule_help',
-          'peer_q10', 'peer_q90', 'peer_harm', 'peer_help']
+          'peer_q10', 'peer_q90', 'peer_harm', 'peer_help',
+          'external_q10', 'external_q90', 'external_harm', 'external_help']
 SUMMARY_FIELDS = ['family', 'n', 'scenario', 'rule', 'graphs'] + METRICS + SPREAD
 
 
@@ -68,7 +70,7 @@ def validate(v, n, ticks, starting):
         close(v['served_count'], v['requested_count'], 'Full aggregator transactions')
 
 
-def outcomes(v, peer, same, n, ticks):
+def outcomes(v, peer, same, n, ticks, external):
     return [v['service_pct'], v['deposit_service_pct'], v['withdrawal_service_pct'],
             100 * v['served_count'] / v['requested_count'],
             v['service_pct'] - peer, v['service_pct'] - same, 100 * v['closed_share'],
@@ -82,7 +84,7 @@ def outcomes(v, peer, same, n, ticks):
             v['credit_outstanding'] / n, v['credit_peak_outstanding'] / n,
             v['credit_limit_total'] / n, v['credit_exposure_ticks'] / (n * ticks),
             v['trades_settled'] / n, v['external_settled'] / n,
-            v['cash_hub_degree'], v['cash_hub_demand_weight']]
+            v['cash_hub_degree'], v['cash_hub_demand_weight'], v['service_pct'] - external]
 
 
 def quantile(values, p):
@@ -95,7 +97,7 @@ def quantile(values, p):
 def summarize(records):
     means = [stats.fmean(row[3 + i] for row in records) for i in range(len(METRICS))]
     spread = [quantile([r[3] for r in records], p) for p in [.1, .9]]
-    for metric in ['gain_rule', 'gain_peer']:
+    for metric in ['gain_rule', 'gain_peer', 'gain_external']:
         values = [r[3 + METRICS.index(metric)] for r in records]
         spread.extend([quantile(values, .1), quantile(values, .9),
                        100 * sum(v < -.1 for v in values) / len(values),
@@ -104,8 +106,10 @@ def summarize(records):
 
 
 def label(name):
+    if name == 'external':
+        return 'External-only rebalancing'
     if name == 'baseline':
-        return 'No added intervention'
+        return 'Sharing + external fallback'
     if name == 'spread':
         return 'Spread the same extra capital'
     if name.startswith('cash-'):
@@ -138,7 +142,7 @@ def decorate_metadata(metadata):
     units = dict.fromkeys(METRICS, 'model money units / kiosk')
     for name in ['service', 'deposit_service', 'withdrawal_service', 'transaction_service', 'closed', 'client_pct', 'staff_pct']:
         units[name] = 'percent'
-    for name in ['gain_peer', 'gain_rule']:
+    for name in ['gain_peer', 'gain_rule', 'gain_external']:
         units[name] = 'percentage points'
     for name in ['clients', 'staff']:
         units[name] = 'kiosks'
@@ -153,8 +157,9 @@ def decorate_metadata(metadata):
     metadata['metric_notes'] = {
         'service': 'Value of served deposits plus withdrawals / requested value. This is not GDP or a count of distinct currency units.',
         'transaction_service': 'Served transaction count / requested transaction count.',
-        'gain_peer': 'Within graph/seed service change versus peer-first with no added intervention, then seed mean.',
-        'gain_rule': 'Within graph/seed service change versus the same trading rule with no added intervention, then seed mean.',
+        'gain_external': 'Within graph/seed service change versus external-only rebalancing at the same routing label, then seed mean.',
+        'gain_peer': 'Within graph/seed service change versus peer-first network sharing plus external fallback without added support, then seed mean.',
+        'gain_rule': 'Within graph/seed service change versus same-routing network sharing plus external fallback without added support, then seed mean.',
         'cash_grant': 'Continuing company cash top-ups; excludes extra initial capital and outside cash/float swaps.',
         'float_grant': 'Continuing company float top-ups; excludes credit principal and initial capital.',
         'credit_debt': 'Terminal unpaid liability; not a grant or a monetary intervention price.',
@@ -175,7 +180,7 @@ def decorate_metadata(metadata):
     return metadata
 
 
-def analyze(source, dest):
+def analyze(source, dest, controls):
     spec, base, catalog, identity = study.load(study.DEFAULT)
     plan = json.loads((source / 'plan.json').read_text())
     if plan['fingerprint'] != identity['fingerprint']:
@@ -184,7 +189,16 @@ def analyze(source, dest):
     for name, expected in frozen['input_hashes'].items():
         if hashlib.sha256((source / 'frozen-inputs' / name).read_bytes()).hexdigest() != expected:
             raise ValueError(f'Frozen input changed: {name}')
-    case_meta = {}
+    control_plan = json.loads((controls / 'plan.json').read_text())
+    control_status = json.loads((controls / 'status.json').read_text())
+    if control_plan['original_fingerprint'] != identity['fingerprint'] or control_status['state'] != 'complete':
+        raise ValueError('Matched external-only controls are incomplete or use another source study')
+    for name, expected in control_plan['input_hashes'].items():
+        if hashlib.sha256((controls / 'frozen-inputs' / name).read_bytes()).hexdigest() != expected:
+            raise ValueError(f'Control frozen input changed: {name}')
+    case_meta = {'external': {'label': label('external'), 'block': 'external',
+                             'settings': {'sharing-mode': 'No sharing', 'external-mode': 'External only'}}}
+    control_total = 0
     chunks = defaultdict(list)
     seed_chunks = defaultdict(list)
     summary_groups = defaultdict(list)
@@ -203,7 +217,26 @@ def analyze(source, dest):
         actual = {r['run_id']: r for r in rows}
         if len(rows) != len(actual) or set(actual) != {r['run_id'] for r in planned} or len(rows) != batch['runs']:
             raise ValueError(f'Incomplete, duplicate or unexpected cases: {batch["batch"]}')
-        del rows
+        control_folder = controls / 'full' / batch['batch']
+        control_manifest = json.loads((control_folder / 'manifest.json').read_text())
+        if control_manifest['config']['intervention_identity'] != identity:
+            raise ValueError('External controls use different study inputs')
+        control_design = controls_study.design(spec, base, graphs)
+        control_path = control_folder / 'results.csv'
+        with control_path.open(newline='', encoding='utf-8') as handle:
+            control_rows = list(csv.DictReader(handle))
+        matched = {r['run_id']: r for r in control_rows}
+        if len(control_rows) != len(matched) or set(matched) != {r['run_id'] for r in control_design}:
+            raise ValueError(f'Incomplete external controls: {batch["batch"]}')
+        if set(actual) & set(matched):
+            raise ValueError('Duplicate intervention/control IDs')
+        externals = {(r['selected-market'], r['model-seed'], r['trading-rule']): r for r in matched.values()}
+        actual.update(matched)
+        planned.extend(control_design)
+        control_total += len(control_rows)
+        inputs.append({'batch': 'external/' + batch['batch'], 'runs': len(control_rows),
+                       'sha256': hashlib.sha256(control_path.read_bytes()).hexdigest()})
+        del rows, control_rows, matched
         baselines = {(r['selected-market'], r['model-seed'], r['trading-rule']): r for r in actual.values() if r['block'] == 'baseline'}
         graph_sums = {}
         seed_sums = {}
@@ -222,11 +255,19 @@ def analyze(source, dest):
                         raise ValueError(f'Run controls differ: {row["run_id"]}: {key}')
             v = {key: float(row[key]) for key in RAW}
             validate(v, n, spec['full']['ticks'], base['starting-balance'])
+            if row['block'] == 'external':
+                for field in ['trades_started', 'trades_settled', 'commissions_paid', 'commissions_earned',
+                              'subsidy_spent', 'initial_support_cash', 'initial_support_efloat',
+                              'hub_cash_injected', 'hub_efloat_injected', 'aggregator_cash_injected',
+                              'aggregator_efloat_injected', 'aggregator_served', 'service_supported', 'credit_drawn']:
+                    close(v[field], 0, f'External-only exclusion: {field}')
             key = row['selected-market'], row['model-seed']
             peer = baselines[key + ('Peer first',)]
             same = baselines[key + (row['trading-rule'],)]
+            external = externals[key + (row['trading-rule'],)]
             for field in ['requested_count', 'deposit_requested_value', 'withdrawal_requested_value']:
                 close(v[field], float(peer[field]), 'Paired customer demand')
+                close(v[field], float(external[field]), 'External-control customer demand')
             scenario, rule = row['scenario'].rsplit('-', 1)
             if (scenario, rule) not in seed_sums:
                 seed_sums[scenario, rule] = [[0.0] * len(seed_index), [0] * len(seed_index)]
@@ -238,7 +279,7 @@ def analyze(source, dest):
             if key not in graph_sums:
                 graph_sums[key] = [0, [0.0] * len(METRICS)]
             count, sums = graph_sums[key]
-            values = outcomes(v, float(peer['service_pct']), float(same['service_pct']), n, spec['full']['ticks'])
+            values = outcomes(v, float(peer['service_pct']), float(same['service_pct']), n, spec['full']['ticks'], float(external['service_pct']))
             graph_sums[key] = [count + 1, [a + b for a, b in zip(sums, values)]]
         for case in study.scenarios(spec, base, n, full=True):
             name, _ = case['id'].rsplit('-', 1)
@@ -271,6 +312,10 @@ def analyze(source, dest):
         print(f'{batch["batch"]}: {batch["runs"]:,} validated; total {total:,}', flush=True)
     if total != plan['totals']['full']:
         raise ValueError('Full design incomplete')
+    if control_total != control_plan['runs']:
+        raise ValueError('External control design incomplete')
+    intervention_total = total
+    total += control_total
     case_meta['aggregator-full'] = {'label': label('aggregator-full'), 'block': 'aggregator', 'settings': {'aggregator-coverage-count': 'all kiosks'}}
     summaries = [list(key) + [len(records)] + summarize(records) for key, records in sorted(summary_groups.items())]
     for (family, block), records in chunks.items():
@@ -282,11 +327,13 @@ def analyze(source, dest):
     write_json(dest / 'summaries.json', {'fields': SUMMARY_FIELDS, 'rows': [rounded(r) for r in summaries]})
     networks = {r['network_id']: {k: float(r[k]) for k in ['n_nodes', 'density', 'clustering', 'max_degree', 'n_isolates', 'n_components']} | {'fit_id': r['fit_id']} for r in catalog if int(r['n_nodes']) in spec['full']['sizes']}
     metadata = {'created_utc': datetime.now(timezone.utc).isoformat(), 'runs': total, 'graphs': len(networks),
+                'intervention_runs': intervention_total, 'external_control_runs': control_total,
+                'default_reference': 'external', 'control_plan_sha256': hashlib.sha256((controls / 'plan.json').read_bytes()).hexdigest(),
                 'graph_outcomes': graph_count, 'seeds': spec['full']['seeds'], 'ticks': spec['full']['ticks'],
                 'fingerprint': identity['fingerprint'], 'source_revision': frozen['revision'],
                 'model_sha256': identity['sha256']['MobileBankMarkets_v2.nlogox'], 'base': base,
                 'cases': case_meta, 'networks': networks, 'inputs': inputs,
-                'validation': ['All 46 planned batches and exact run IDs', 'All controls match design',
+                'validation': ['All 46 original intervention batches and all 46 matched external-only batches; exact run IDs', 'All controls match design',
                     'All status values ok and all metrics finite', 'Paired customer demand matches',
                     'Cash, float, commission, credit and pending-trade ledgers', 'Full aggregator guarantee'],
                 'aggregation': '20 matched seeds averaged per graph; then equal-weight graph means. n=0 means all sizes. Quantiles describe graph variation, not confidence intervals. Harm means gain below -0.1 percentage points. aggregator-full aliases the feasible full-coverage case at each size.'}
@@ -301,6 +348,7 @@ def analyze(source, dest):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--controls', type=Path, required=True)
     parser.add_argument('--dest', type=Path, default=h.ABM / 'docs/results/interventions/data')
     args = parser.parse_args()
-    analyze(args.source, args.dest)
+    analyze(args.source, args.dest, args.controls)

@@ -35,11 +35,12 @@ class InterventionAnalysis(unittest.TestCase):
 
     def test_value_count_and_per_kiosk_burdens_remain_distinct(self):
         row = self.fixture()
-        values = dict(zip(a.METRICS, a.outcomes(row, 70, 72, 2, 1)))
+        values = dict(zip(a.METRICS, a.outcomes(row, 70, 72, 2, 1, 60)))
         self.assertEqual(values['service'], 75)
         self.assertEqual(values['transaction_service'], 50)
         self.assertEqual(values['gain_peer'], 5)
         self.assertEqual(values['gain_rule'], 3)
+        self.assertEqual(values['gain_external'], 15)
         self.assertEqual(values['cash_grant'], 5)
         self.assertEqual(values['float_grant'], 10)
         self.assertEqual(values['credit_debt'], 10)
@@ -47,11 +48,13 @@ class InterventionAnalysis(unittest.TestCase):
     def test_variation_is_across_graph_means_not_repeated_seed_counts(self):
         records = []
         for graph, gain in [('a', -2), ('b', 2)]:
-            values = dict.fromkeys(a.METRICS, 0.0) | {'service': 50 + gain, 'gain_rule': gain, 'gain_peer': gain}
+            values = dict.fromkeys(a.METRICS, 0.0) | {'service': 50 + gain, 'gain_rule': gain, 'gain_peer': gain, 'gain_external': gain + 1}
             records.append([graph, 'spread', 'peer'] + [values[k] for k in a.METRICS])
         result = dict(zip(a.METRICS + a.SPREAD, a.summarize(records)))
         self.assertEqual(result['gain_rule'], 0)
         self.assertEqual(result['rule_harm'], 50)
+        self.assertEqual(result['external_harm'], 50)
+        self.assertEqual(result['gain_external'], 1)
         self.assertAlmostEqual(result['rule_q10'], -1.6)
         self.assertAlmostEqual(result['rule_q90'], 1.6)
 
