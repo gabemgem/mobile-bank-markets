@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Explore 1,688,000 intervention simulations and 36,800 matched external-only controls of cash hubs, aggregators, shop-open support, refill rules and float credit.">
+  <meta name="description" content="Explore 2,587,200 matched simulations of liquidity policies, outside access and sharing enabled or disabled.">
   <title>Liquidity interventions · Mobile Bank Markets</title>
   <link rel="stylesheet" href="dashboard.css">
 </head>
@@ -14,8 +14,8 @@
     <p class="eyebrow">COMPLETED STUDY / LIQUIDITY INTERVENTIONS</p>
     <h1>What keeps kiosks serving?</h1>
     <p class="intro">More capital, a reliable refill, or a shop that stays open. Explore how these choices change the customer value served across different kiosk networks.</p>
-    <div class="study-facts"><span><b id="run-count">1,724,800</b> simulations</span><span><b>920</b> synthetic networks</span><span><b>20</b> matched seeds</span><span><b>1,000</b> ticks per run</span></div>
-    <p class="scope">Gains default to matched external-only rebalancing. The earlier sharing-plus-external references remain available above the charts. The study contains 1,688,000 intervention runs plus 36,800 added control runs.</p>
+    <div class="study-facts"><span><b id="run-count">2,587,200</b> simulations</span><span><b>920</b> synthetic networks</span><span><b>20</b> matched seeds</span><span><b>1,000</b> ticks per run</span></div>
+    <p class="scope" id="study-scope">Gains default to matched external-only rebalancing. Sharing-plus-external references and universal outside-access benchmarks remain available above the charts.</p>
     <p class="scope" id="completed-reference-summary">Across all sizes under the pooled primary generator, external-only rebalancing serves 38.02% of requested value. Sharing plus external fallback serves 43.76% with peer-first routing and 46.92% with time-aware routing. Both generators have complete matched controls.</p>
     <p class="scope">Conditional model comparisons, not numerical forecasts for surveyed markets. Unlimited hubs and aggregator guarantees assume continuing company funding.</p>
   </section>
@@ -26,7 +26,7 @@
     <label>Network generator<select id="family"><option value="pooled">Pooled · primary</option><option value="corrected_hub">Corrected hub · sensitivity</option></select></label>
     <label>Market size<select id="size"><option value="0">All sizes · 2–24 kiosks</option></select></label>
     <label>Trading rule<select id="rule"><option value="peer">Peer first</option><option value="timed">Fastest full refill</option></select></label>
-    <label>Compare gains with<select id="reference"><option value="external">External-only rebalancing · default</option><option value="rule">Sharing + external · same routing</option><option value="peer">Sharing + external · peer first</option></select></label>
+    <label>Compare gains with<select id="reference"><option value="external">External only · 50% access · default</option><option value="universal">External only · 100% access benchmark</option><option value="rule">Sharing + external · same routing</option><option value="peer">Sharing + external · peer first</option></select></label>
   </section>
   <p id="reference-status" class="selection-note" role="status" hidden></p>
   <p id="selection-note" class="selection-note"></p>
@@ -37,6 +37,7 @@
   <div class="tabs" role="tablist" aria-label="Result views">
     <button id="tab-overview" role="tab" aria-controls="overview" aria-selected="true" data-tab="overview">Policy comparisons</button>
     <button id="tab-compare" role="tab" aria-controls="compare" aria-selected="false" data-tab="compare" tabindex="-1">Statistical comparisons</button>
+    <button id="tab-peers" role="tab" aria-controls="peers" aria-selected="false" data-tab="peers" tabindex="-1" hidden>Sharing enabled / disabled</button>
     <button id="tab-coverage" role="tab" aria-controls="coverage" aria-selected="false" data-tab="coverage" tabindex="-1">Coverage & credit</button>
     <button id="tab-refill" role="tab" aria-controls="refill" aria-selected="false" data-tab="refill" tabindex="-1">Refill settings</button>
     <button id="tab-networks" role="tab" aria-controls="networks" aria-selected="false" data-tab="networks" tabindex="-1">Network variation</button>
@@ -58,7 +59,7 @@
     <p class="eyebrow">PAIRED INTERVENTION COMPARISONS</p><h2>Is the difference distinguishable from simulation noise?</h2>
     <p>Compare two to six interventions on exactly the same networks and simulation seeds. Positive differences favor the first policy in a pair. Both gains use the same reference, so subtracting the gains cancels that reference.</p>
     <div class="comparison-controls">
-      <label>Comparison preset<select id="pair-preset"><option value="finite">Finite cash hubs · three placements</option><option value="extremes">Highest versus lowest degree only</option><option value="unlimited">Unlimited cash hubs · three placements</option><option value="capital">Finite placements plus spread capital</option><option value="custom">Custom comparison family</option></select></label>
+      <label>Comparison preset<select id="pair-preset"><option value="finite">Finite cash hubs · three placements</option><option value="extremes">Highest versus lowest degree only</option><option value="unlimited">Unlimited cash hubs · three placements</option><option value="capital">Finite placements plus spread capital</option><option value="access">Outside access and sharing</option><option value="subsidies">Commission subsidies · 0 / 50 / 100%</option><option value="custom">Custom comparison family</option></select></label>
       <label>Add intervention<select id="pair-add"><option value="">Choose a comparator…</option></select></label>
       <label>Illustrative small-gap threshold (pp)<input id="pair-gap" type="number" min="0" max="100" step="0.05" value="0.1"></label>
     </div>
@@ -73,8 +74,20 @@
     <div class="inference-scope"><h3>What “statistically significant” means here</h3><p>For each of the 20 shared simulation seeds, calculate the mean service difference across the common network library. A two-sided paired t test uses those 20 seed blocks (19 degrees of freedom). It assumes independent seed blocks and an approximately normal distribution of their aggregate differences. Networks sharing an ERGM fit are not counted as independent replications.</p><p>The library contains only four ERGM parameter draws per generator. The tests are <strong>conditional on those fixed synthetic networks and model assumptions</strong>; they do not establish a population effect in real markets or quantify uncertainty over all possible networks. ERGM-draw means are a separate structural check.</p><p>Holm correction covers the displayed policy pairs at the current generator, size and routing settings, not all comparisons explored elsewhere. These interactive analyses are exploratory. A small p-value does not make a small effect economically important; the editable gap threshold is illustrative, not calibrated. A non-significant result does not establish equivalence.</p><p>Methods: <a href="https://www.itl.nist.gov/div898/handbook/prc/section3/prc311.htm">paired observations and t intervals (NIST)</a> · <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html">Holm multiple-comparison adjustment (R documentation)</a>.</p></div>
   </section>
 
+  <section id="peers" role="tabpanel" aria-labelledby="tab-peers" hidden>
+    <div class="section-head"><div><p class="eyebrow">MATCHED POLICY COUNTERFACTUALS</p><h2>Does this intervention need sharing?</h2></div><label>Intervention<select id="peer-policy"></select></label></div>
+    <p>Compare each intervention with and without peer trading. The green and orange lines measure the intervention's gain against its own no-support control. The blue line subtracts those gains: positive values mean the intervention helps more when sharing is available. This differs from the direct service difference between enabling and disabling sharing under that intervention.</p>
+    <div class="plot-card"><div id="peer-chart" class="chart"></div><div id="peer-legend" class="legend"></div></div>
+    <p id="peer-settings" class="chart-note"></p>
+    <div class="section-head"><h3>Matched differences and simulation uncertainty</h3><button id="peer-download" class="secondary" disabled>Download contrasts ↓</button></div>
+    <p id="peer-loading" role="status" class="chart-note"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Sharing-enabled and sharing-disabled contrasts"><table id="peer-results"></table></div>
+    <p class="chart-note">Each physical peer-disabled run uses Peer first once and is reused in both peer-enabled routing views. Reuse adds no independent observations: inference still uses 20 matched seed blocks. Intervals and tests are conditional on the fixed synthetic library; exploring more policies introduces further multiplicity. Cash hubs remain peer-enabled. Peer-disabled subsidies are inactive, so the external-only control supplies their comparison. All intervention blocks here retain 50% outside access.</p>
+    <p class="chart-note"><a href="data/peer-comparisons.csv" download>Download all-size peer comparisons</a>, including Holm adjustment across all reported policies and both contrasts within each generator and routing rule. Each policy uses its eligible market sizes.</p>
+  </section>
+
   <section id="coverage" role="tabpanel" aria-labelledby="tab-coverage" hidden>
-    <div class="section-head"><div><p class="eyebrow">NUMERICAL POLICY LEVERS</p><h2>How much coverage or credit?</h2></div><div class="control-pair"><label>Intervention lever<select id="lever"><option value="support">Shop-open coverage</option><option value="credit">Float credit limit</option><option value="aggregator">Number of aggregator clients</option></select></label><label>Chart response<select id="coverage-response"><option value="gain">Paired gain · percentage points</option><option value="service">Customer value served · %</option></select></label></div></div>
+    <div class="section-head"><div><p class="eyebrow">NUMERICAL POLICY LEVERS</p><h2>How much coverage or credit?</h2></div><div class="control-pair"><label>Intervention lever<select id="lever"><option value="support">Shop-open coverage</option><option value="credit">Float credit limit</option><option value="subsidy">Commission subsidy share</option><option value="aggregator">Number of aggregator clients</option></select></label><label>Chart response<select id="coverage-response"><option value="gain">Paired gain · percentage points</option><option value="service">Customer value served · %</option></select></label></div></div>
     <p id="coverage-description"></p>
     <div class="plot-card"><div id="coverage-chart" class="chart"></div><div id="coverage-legend" class="legend"></div></div>
     <p id="coverage-note" class="chart-note"></p>
@@ -83,7 +96,7 @@
 
   <section id="refill" role="tabpanel" aria-labelledby="tab-refill" hidden>
     <div class="section-head"><div><p class="eyebrow">JOINT PARAMETER SWEEP</p><h2>When should an operator refill?</h2></div><label>Minimum outgoing reserve<select id="reserve"><option value="0">0</option><option value="100" selected>100 · default</option><option value="200">200</option></select></label></div>
-    <p>All 27 combinations of trigger, target and reserve were tested. Other added interventions are off. Click a cell to inspect that setting and make it the focus intervention.</p>
+    <p>All 27 combinations of trigger, target and reserve were tested with sharing. Other added interventions are off. Click a cell to inspect that setting and make it the focus intervention. The sharing enabled / disabled view compares each nondefault setting with its peer-disabled counterpart when those results are available.</p>
     <div class="heatmap-layout"><div id="refill-map"></div><aside id="refill-detail" class="detail-card"></aside></div>
     <p class="chart-note">Blue indicates a gain; orange indicates a loss. The outlined default sharing setting is trigger 25%, target 50%, reserve 100. “Earlier refill” need not mean better service when travel closes the shop.</p>
   </section>
@@ -92,7 +105,7 @@
     <div class="section-head"><div><p class="eyebrow">BEYOND THE AVERAGE</p><h2>Which networks gain or lose?</h2></div><button id="download-graphs" class="secondary">Download graph means ↓</button></div>
     <p id="network-note">Each point is one synthetic graph, averaged across 20 matched seeds. A harmed graph has a mean loss greater than 0.1 percentage points.</p>
     <div id="network-loading" role="status"></div>
-    <div class="two-plots"><article class="plot-card"><h3>Distribution of paired effects</h3><div id="distribution-chart" class="chart"></div><p class="chart-note">A curve further to the right indicates larger gains. The vertical line marks no change. These are graph-average effects, not individual seed outcomes.</p></article><article class="plot-card"><div class="section-head compact"><h3>Effect versus resources or structure</h3></div><label>X axis<select id="burden"><option value="density">Network density</option><option value="cash_grant">Company cash grants / kiosk</option><option value="float_grant">Company float grants / kiosk</option><option value="initial_cash">Extra initial cash / kiosk</option><option value="credit_debt">Outstanding float debt / kiosk</option><option value="staff">Supported kiosk count</option><option value="client_pct">Aggregator coverage · %</option></select></label><div id="burden-chart" class="chart"></div><p class="chart-note">Points are descriptive associations within the selected policy. Different resource units are not a common cost scale.</p></article></div>
+    <div class="two-plots"><article class="plot-card"><h3>Distribution of paired effects</h3><div id="distribution-chart" class="chart"></div><p class="chart-note">A curve further to the right indicates larger gains. The vertical line marks no change. These are graph-average effects, not individual seed outcomes.</p></article><article class="plot-card"><div class="section-head compact"><h3>Effect versus resources or structure</h3></div><label>X axis<select id="burden"><option value="density">Network density</option><option value="cash_grant">Company cash grants / kiosk</option><option value="float_grant">Company float grants / kiosk</option><option value="initial_cash">Extra initial cash / kiosk</option><option value="credit_debt">Outstanding float debt / kiosk</option><option value="subsidy">Company-paid commissions / kiosk</option><option value="staff">Supported kiosk count</option><option value="client_pct">Aggregator coverage · %</option></select></label><div id="burden-chart" class="chart"></div><p class="chart-note">Points are descriptive associations within the selected policy. Different resource units are not a common cost scale.</p></article></div>
   </section>
 
   <section class="methods">
@@ -107,6 +120,7 @@
 <footer><span>Mobile Bank Markets / Synthetic policy experiments</span><a href="../../">Project overview ↗</a></footer>
 <script src="pairwise-stats.js"></script>
 <script src="pairwise-view.js"></script>
+<script src="peer-view.js"></script>
 <script src="dashboard.js"></script>
 </body>
 </html>

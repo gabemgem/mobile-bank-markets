@@ -59,6 +59,23 @@ test('Incomplete seed vectors or partial graph cohorts cannot produce inference'
   assert.throws(()=>s.compare(f.seeds,f.graphs,['a','b'],2,'peer',f.networks,f.ids),/cohort/);
 });
 
+test('Peer contrasts distinguish direct sharing effects from differences in intervention gains',()=>{
+  const ids=Array.from({length:20},(_,i)=>i+1),seedRows=[],graphRows=[],networks={g:{n_nodes:2,fit_id:'fit'}};
+  const means={spread:65,'off-spread':50,baseline:55,external:45};
+  for(const rule of ['peer','timed'])for(const [scenario,service] of Object.entries(means)){
+    const values=ids.map((_,i)=>service+(scenario==='spread'?(i%2?1:-1):0));
+    seedRows.push({n:2,scenario,rule,graphs:1,values});
+    graphRows.push({graph:'g',scenario,rule,service});
+  }
+  const result=s.peerContrasts(seedRows,graphRows,'spread',2,'peer',networks,ids);
+  near(result.on.mean,10);near(result.off.mean,5);
+  near(result.direct.mean,15);near(result.interaction.mean,5);
+  assert.equal(result.direct.n,20);assert.equal(result.interaction.df,19);
+  assert.equal(result.graphs,1);
+  const timed=s.peerContrasts(seedRows,graphRows,'spread',2,'timed',networks,ids);
+  near(timed.interaction.mean,result.interaction.mean);
+});
+
 test('Full-study highest/lowest comparison includes the whole three-placement family',()=>{
   const dir=path.join(__dirname,'../docs/results/interventions/data');
   const read=name=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));

@@ -45,6 +45,27 @@ class InterventionAnalysis(unittest.TestCase):
         self.assertEqual(values['float_grant'], 10)
         self.assertEqual(values['credit_debt'], 10)
 
+    def test_subsidy_is_separate_from_grants_and_credit(self):
+        row = self.fixture()
+        row.update(subsidy_spent=20, commissions_earned=20, final_cash=1180)
+        a.validate(row, 2, 1, 500)
+        values = dict(zip(a.METRICS, a.outcomes(row, 70, 72, 2, 1, 60)))
+        self.assertEqual(values['subsidy'], 10)
+        self.assertEqual(values['cash_grant'], 5)
+        self.assertEqual(values['credit_debt'], 10)
+
+    def test_optional_universal_reference_does_not_relabel_existing_gains(self):
+        records = []
+        for graph, gain in [('a', -2), ('b', 2)]:
+            values = dict.fromkeys(a.METRICS, 0.0) | {'service': 50, 'gain_external': 5}
+            records.append([graph, 'spread', 'peer'] + [values[k] for k in a.METRICS] + [gain])
+        fields = a.METRICS + ['gain_universal'] + a.SPREAD + ['universal_q10', 'universal_q90', 'universal_harm', 'universal_help']
+        result = dict(zip(fields, a.summarize(records, universal=True)))
+        self.assertEqual(result['gain_external'], 5)
+        self.assertEqual(result['gain_universal'], 0)
+        self.assertEqual(result['universal_harm'], 50)
+        self.assertAlmostEqual(result['universal_q10'], -1.6)
+
     def test_variation_is_across_graph_means_not_repeated_seed_counts(self):
         records = []
         for graph, gain in [('a', -2), ('b', 2)]:

@@ -1,6 +1,8 @@
 /* Comparison families share one eligible graph cohort and one ordered seed vector. */
 'use strict';
 const comparisonPresets = {
+  access:['external','baseline','access100-external','access100-sharing'],
+  subsidies:['baseline','subsidy-50','subsidy-100'],
   finite:['cash-tenfold-highest','cash-tenfold-lowest','cash-tenfold-random'],
   extremes:['cash-tenfold-highest','cash-tenfold-lowest'],
   unlimited:['cash-unlimited-highest','cash-unlimited-lowest','cash-unlimited-random'],
@@ -14,6 +16,8 @@ const pvalue = p => p===null?'Not estimable':p<.0001?'<0.0001':fmt(p,4);
 const pairSigned = value => `${value>0?'+':''}${fmt(value,3)}`;
 
 function initComparisons() {
+  $('pair-preset').querySelector('[value="access"]').disabled=!meta.cases['access100-sharing'];
+  $('pair-preset').querySelector('[value="subsidies"]').disabled=!meta.cases['subsidy-100'];
   $('pair-gap').value=String(pairGap);
   $('pair-preset').addEventListener('change',()=>{
     const preset=$('pair-preset').value;

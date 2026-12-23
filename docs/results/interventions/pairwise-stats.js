@@ -111,10 +111,24 @@ const PairwiseStats = (() => {
     }
     const adjusted=holm(pairs.map(p=>p.p));
     pairs.forEach((pair,i)=>{pair.adjusted_p=adjusted[i];pair.significant=pair.adjusted_p!==null && pair.adjusted_p<.05;});
-    return {pairs,sizes,graphs:graphIds.length,seeds:seedIds.length,
+    return {pairs,sizes,graphs:graphIds.length,seeds:seedIds.length,seed_values:Object.fromEntries(values),graph_ids:graphIds,
       fit_draws:new Set(graphIds.map(id=>networks[id].fit_id)).size,gap};
   }
 
-  return {pairedTest,holm,compare,twoSidedP,criticalT};
+  function peerContrasts(seedRows,graphRows,policy,size,rule,networks,seedIds) {
+    const off='off-'+policy;
+    const cohort=compare(seedRows,graphRows,[policy,off,'baseline','external'],size,rule,networks,seedIds);
+    const values=cohort.seed_values;
+    const difference=(a,b)=>values[a].map((x,i)=>x-values[b][i]);
+    const onGain=difference(policy,'baseline'),offGain=difference(off,'external');
+    const direct=pairedTest(values[policy],values[off]);
+    const interaction=pairedTest(onGain,offGain);
+    const adjusted=holm([direct.p,interaction.p]);
+    [direct,interaction].forEach((test,i)=>{test.adjusted_p=adjusted[i];});
+    return {direct,interaction,on:pairedTest(onGain,onGain.map(()=>0)),off:pairedTest(offGain,offGain.map(()=>0)),
+      sizes:cohort.sizes,graphs:cohort.graphs,seeds:cohort.seeds,fit_draws:cohort.fit_draws};
+  }
+
+  return {pairedTest,holm,compare,peerContrasts,twoSidedP,criticalT};
 })();
 if(typeof module!=='undefined' && module.exports)module.exports=PairwiseStats;

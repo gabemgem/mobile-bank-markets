@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 
 import intervention_study as study
@@ -50,7 +51,7 @@ def batch(args):
         java=args.java, javac=args.javac, netlogo_home=args.netlogo_home))
 
 
-def run(args):
+def run(args, *, script_name='external_controls.py', runs=36800, wait_for=None):
     source = args.source.resolve()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -58,7 +59,7 @@ def run(args):
         frozen = out/'frozen-inputs'
         if not frozen.exists():
             shutil.copytree(source/'frozen-inputs', frozen)
-            for name in ['external_controls.py', 'run_intervention_pool.py']:
+            for name in dict.fromkeys(['external_controls.py', 'run_intervention_pool.py', script_name]):
                 shutil.copy2(Path(__file__).with_name(name), frozen/'experiments'/name)
         # Refuse to mix snapshots, including the controller and public network library.
         hashes = {p.relative_to(frozen).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -68,8 +69,10 @@ def run(args):
         batches = [b['batch'] for b in original['batches'] if b['phase'] == 'full']
         plan = {'created_utc': old['created_utc'] if old else now(), 'source': str(source),
                 'original_fingerprint': original['fingerprint'], 'input_hashes': hashes,
-                'batches': batches, 'runs': 36800, 'workers': args.workers,
+                'batches': batches, 'runs': runs, 'workers': args.workers,
                 'jvm_flags': JVM_FLAGS, 'rules': original['spec']['rules']}
+        if wait_for is not None:
+            plan['wait_for'] = str(wait_for.resolve())
         if old and old != plan:
             raise ValueError('Control snapshot or run settings changed; use a new output directory')
         save(out/'plan.json', plan)
@@ -78,8 +81,21 @@ def run(args):
         status = {'state': 'running', 'started_utc': now(), 'completed_batches': [], 'failed_batches': [],
                   'total_batches': len(batches), 'planned_runs': plan['runs']}
         save(out/'status.json', status)
+        if wait_for is not None:
+            status['state'] = 'queued'
+            status['queued_utc'] = now()
+            status['waiting_for'] = str(wait_for.resolve())
+            save(out/'status.json', status)
+            while True:
+                prior = json.loads(wait_for.read_text(encoding='utf-8'))
+                if prior['state'] in ['complete', 'failed']:
+                    break
+                time.sleep(15)
+            status['state'] = 'running'
+            status['started_utc'] = now()
+            save(out/'status.json', status)
         def execute(name):
-            command = [sys.executable, '-u', str(frozen/'experiments/external_controls.py'),
+            command = [sys.executable, '-u', str(frozen/'experiments'/script_name),
                        'batch', '--out', str(out), '--batch', name, '--java', args.java,
                        '--javac', args.javac, '--netlogo-home', str(args.netlogo_home)]
             with (out/f'{name}.log').open('a', encoding='utf-8') as log:
@@ -98,15 +114,20 @@ def run(args):
         return int(bool(status['failed_batches']))
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
+def parse_args(description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('command', choices=['run', 'batch'])
     parser.add_argument('--source', type=Path)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--batch')
+    parser.add_argument('--wait-for', type=Path)
     parser.add_argument('--workers', type=int, default=8, choices=range(1, 9))
     parser.add_argument('--java', default='C:/Program Files/Eclipse Adoptium/jdk-11.0.18.10-hotspot/bin/java.exe')
     parser.add_argument('--javac', default='C:/Program Files/Eclipse Adoptium/jdk-11.0.18.10-hotspot/bin/javac.exe')
     parser.add_argument('--netlogo-home', type=Path, default=Path('C:/Program Files/NetLogo 7.0.3'))
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+if __name__ == '__main__':
+    args = parse_args()
     sys.exit(run(args) if args.command == 'run' else batch(args))

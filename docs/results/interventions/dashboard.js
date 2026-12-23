@@ -1,19 +1,19 @@
 /* Validated static summaries; no observed-market data or external services. */
 'use strict';
 const $ = id => document.getElementById(id);
-const state = {family:'pooled', n:0, rule:'peer', reference:'external', focus:'spread', response:'gain', bounds:false, lever:'support', reserve:100, tab:'overview'};
+const state = {family:'pooled', n:0, rule:'peer', reference:'external', focus:'spread', response:'gain', bounds:false, lever:'support', reserve:100, tab:'overview',peerPolicy:'spread'};
 const palette = ['#08776f','#b65c28','#316a9b','#855b91','#807520','#b54d69','#406a4b','#635ec0','#4d8189','#8c623a'];
-const lineCases = ['external','baseline','spread','cash-tenfold-highest','cash-tenfold-random','cash-tenfold-lowest','support-50','support-100','credit-500','credit-1000','cash-unlimited-highest','cash-unlimited-random','cash-unlimited-lowest','aggregator-1','aggregator-4','aggregator-full'];
+const lineCases = ['external','baseline','spread','cash-tenfold-highest','cash-tenfold-random','cash-tenfold-lowest','support-50','support-100','credit-500','credit-1000','cash-unlimited-highest','cash-unlimited-random','cash-unlimited-lowest','aggregator-1','aggregator-4','aggregator-full','subsidy-50','subsidy-100','access100-external','access100-sharing'];
 const selected = new Set(['external','baseline','spread','cash-tenfold-highest','support-100','credit-1000']);
-const burdenLabels = {density:'Network density', cash_grant:'Company cash grants / kiosk',float_grant:'Company float grants / kiosk',initial_cash:'Extra initial cash / kiosk',credit_debt:'Outstanding float debt / kiosk',staff:'Supported kiosk count',client_pct:'Aggregator coverage (%)'};
+const burdenLabels = {subsidy:'Company-paid commissions / kiosk',density:'Network density', cash_grant:'Company cash grants / kiosk',float_grant:'Company float grants / kiosk',initial_cash:'Extra initial cash / kiosk',credit_debt:'Outstanding float debt / kiosk',staff:'Supported kiosk count',client_pct:'Aggregator coverage (%)'};
 let meta, summaries, lookup, graphRows = [], graphRequest = 0;
 const chunkCache = new Map();
 const fmt = (value, digits=1) => Number(value).toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});
 const signed = value => `${value > 0 ? '+' : ''}${fmt(value,2)}`;
 const esc = text => String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const color = name => palette[Math.max(0,lineCases.indexOf(name)) % palette.length];
-const guaranteed = name => ['cash-unlimited','aggregator'].includes(meta.cases[name]?.block);
-const visibleScenario = name => !name.startsWith('aggregator-') || name==='aggregator-full' || [1,2,4,8,16,24].includes(Number(name.split('-')[1]));
+const guaranteed = name => ['cash-unlimited','aggregator'].includes(meta.cases[name]?.block.replace(/^off-/,''));
+const visibleScenario = name => {name=name.replace(/^off-/,'');return !name.startsWith('aggregator-') || name==='aggregator-full' || [1,2,4,8,16,24].includes(Number(name.split('-')[1]));};
 const gainKey = () => `gain_${state.reference}`;
 const responseKey = () => state.response === 'service' ? 'service' : gainKey();
 const responseLabel = () => state.response === 'service' ? 'Customer value served (%)' : 'Paired gain (percentage points)';
@@ -27,8 +27,11 @@ async function getJSON(path) {
 }
 
 function description(name) {
+  if(name.startsWith('off-'))return description(name.slice(4))+' Peer trading is disabled; outside-only rebalancing retains 50% access. Only Peer first was simulated; both routing views reuse those same runs.';
   const c = meta.cases[name], settings = c.settings;
   switch(c.block) {
+    case 'access100': return `Every kiosk has outside-provider access. ${settings['sharing-mode']==='No sharing'?'Peer trading is disabled.':'Network sharing with external fallback is enabled.'} Travel/service delay, opening hours and exchange limits are unchanged. This is an access benchmark; ordinary intervention scenarios retain 50% access.`;
+    case 'subsidy': return `The company pays ${settings['commission-subsidy-percent']}% of the ordinary 1% peer commission. Settlement payments add cash to the market. Sharing with external fallback remains enabled; other added interventions are off.`;
     case 'external': return 'Operators rebalance only with an outside provider; peer trading is disabled. Outside access is 50%, service is open 8 of every 12 ticks, travel plus service takes 3+1 ticks, and each exchange is capped at 500. No added intervention or subsidy.';
     case 'baseline': return 'Network sharing with external fallback, ordinary commissions, and no added company intervention. The trading-rule control determines how feasible sources are chosen.';
     case 'cash-tenfold': return 'One existing operator starts with 5,000 cash and 5,000 float. Its original ties, location and customer profile are retained. Total extra capital matches the spread control.';
@@ -42,7 +45,7 @@ function description(name) {
 }
 
 function updateURL() {
-  const query = new URLSearchParams({family:state.family,size:state.n,rule:state.rule,reference:state.reference,focus:state.focus,tab:state.tab,response:state.response,lever:state.lever,reserve:state.reserve,bounds:state.bounds?'1':'0'});
+  const query = new URLSearchParams({family:state.family,size:state.n,rule:state.rule,reference:state.reference,focus:state.focus,tab:state.tab,response:state.response,lever:state.lever,reserve:state.reserve,bounds:state.bounds?'1':'0',peerPolicy:state.peerPolicy});
   if(state.tab==='compare'){query.set('comparators',pairPolicies.join(','));query.set('gap',String(pairGap));}
   history.replaceState(null,'',`${location.pathname}?${query}`);
 }
@@ -54,19 +57,20 @@ function populateFocus() {
     if (!groups.has(c.block)) groups.set(c.block,[]);
     groups.get(c.block).push([name,c.label]);
   }
-  const titles = {external:'External-only control',baseline:'Sharing without added support',spread:'Matched capital control','cash-tenfold':'Finite cash hubs','cash-unlimited':'Unlimited cash hubs',aggregator:'Aggregator guarantees',support:'Shop-open support',credit:'Float credit',refill:'Refill settings'};
-  $('focus').innerHTML = [...groups].map(([group,options]) => `<optgroup label="${esc(titles[group])}">${options.map(([name,label]) => `<option value="${esc(name)}">${esc(label)}</option>`).join('')}</optgroup>`).join('');
+  const titles = {access100:'Universal outside-access benchmarks',subsidy:'Commission subsidies',external:'External-only control',baseline:'Sharing without added support',spread:'Matched capital control','cash-tenfold':'Finite cash hubs','cash-unlimited':'Unlimited cash hubs',aggregator:'Aggregator guarantees',support:'Shop-open support',credit:'Float credit',refill:'Refill settings'};
+  $('focus').innerHTML = [...groups].map(([group,options]) => `<optgroup label="${esc(titles[group]??titles[group.replace(/^off-/,'')]+' · peers disabled')}">${options.map(([name,label]) => `<option value="${esc(name)}">${esc(label)}</option>`).join('')}</optgroup>`).join('');
   if (!cell(state.focus) || !visibleScenario(state.focus)) state.focus = 'spread';
   $('focus').value = state.focus;
 }
 
 function renderCards() {
-  const r = cell(state.focus), block = meta.cases[state.focus].block;
+  const r = cell(state.focus), block = meta.cases[state.focus].block.replace(/^off-/,'');
   const effect = r[gainKey()], harm = r[`${state.reference}_harm`];
   let effort = [r.graphs,'Eligible synthetic graphs','20 matched seeds per graph'];
   if (['spread','cash-tenfold'].includes(block)) effort = [r.initial_cash,'Extra initial cash / kiosk',`Plus ${fmt(r.initial_float,0)} extra float / kiosk`];
   if (guaranteed(state.focus)) effort = [r.cash_grant,'Company cash grants / kiosk',`Plus ${fmt(r.float_grant,0)} float grants / kiosk`];
   if (block === 'support') effort = [r.staff_pct,'Actual shop-open coverage (%)',`${fmt(r.staff,1)} supported kiosks on average`];
+  if (block === 'subsidy') effort = [r.subsidy,'Company-paid commissions / kiosk',`${meta.cases[state.focus].settings['commission-subsidy-percent']}% of the ordinary 1% fee`];
   if (block === 'credit') effort = [r.credit_debt,'Outstanding float debt / kiosk',`Line capacity ${fmt(r.credit_line,0)} / kiosk`];
   const cards = [
     [`${fmt(r.service,2)}%`,'Customer value served',`${fmt(r.transaction_service,1)}% of transaction requests`],
@@ -77,7 +81,7 @@ function renderCards() {
   $('cards').innerHTML = cards.map(([number,label,sub]) => `<article><span class="number">${number}</span><span class="label">${esc(label)}</span><span class="sub">${esc(sub)}</span></article>`).join('');
   $('focus-description').textContent = description(state.focus);
   const population = state.n ? `20 graphs of ${state.n} kiosks` : '460 graphs, equally weighted across sizes 2–24';
-  $('selection-note').textContent = `${state.family === 'pooled' ? 'Pooled primary generator' : 'Corrected hub sensitivity generator'} · ${population} · Gains compare matched graph/seed runs. The focus case has ${r.graphs} eligible graphs. Reference: ${$('reference').selectedOptions[0].textContent}. “pp” means percentage points.`;
+  $('selection-note').textContent = `${state.family === 'pooled' ? 'Pooled primary generator' : 'Corrected hub sensitivity generator'} · ${population} · Gains compare matched graph/seed runs. The focus case has ${r.graphs} eligible graphs. Reference: ${$('reference').selectedOptions[0].textContent}. ${state.reference==='universal'?'This benchmark also changes outside access for policies using 50% access. ':''}“pp” means percentage points.`;
 }
 
 function frame(id,xDomain,yDomain,xLabel,yLabel,xTicks) {
@@ -127,8 +131,8 @@ function renderOverview() {
     points:sizes.map(n=>({n,r:cell(name,n)})).filter(p=>p.r).map(({n,r})=>({x:n,y:r[responseKey()],title:`${n} kiosks · ${fmt(r[responseKey()],2)}${state.response==='service'?'%':' pp'} · ${r.graphs} graphs`}))}));
   lineChart('size-chart',series,'Kiosks in market',responseLabel(),{absolute:state.response==='service',xTicks:state.n?[state.n]:[2,6,10,14,18,22,24]});
   $('size-note').textContent=state.n?'One size is selected; each marker is the mean across 20 graphs. Select all sizes to see response curves.':'Each marker averages 20 graph means. Numeric axes preserve market size; lines are guides between tested integer sizes.';
-  const records=summaries.filter(r=>r.family===state.family && r.n===state.n && r.rule===state.rule && visibleScenario(r.scenario) && meta.cases[r.scenario].block!=='refill' && (state.bounds || !guaranteed(r.scenario))).sort((a,b)=>b[gainKey()]-a[gainKey()]);
-  $('policy-table').innerHTML='<thead><tr><th>Intervention</th><th>Graphs</th><th>Value served</th><th>Paired gain</th><th>Graphs harmed</th><th>Extra initial cash / kiosk</th><th>Extra initial float / kiosk</th><th>Cash grants / kiosk</th><th>Float grants / kiosk</th><th>Float debt / kiosk</th><th>Actual shop-open coverage</th></tr></thead><tbody>'+records.map(r=>`<tr class="${r.scenario===state.focus?'focused-row':''}"><td><button data-case="${esc(r.scenario)}">${esc(meta.cases[r.scenario].label)}</button></td><td>${r.graphs}</td><td>${fmt(r.service,2)}%</td><td class="${r[gainKey()]<0?'negative':'positive'}">${signed(r[gainKey()])} pp</td><td>${fmt(r[`${state.reference}_harm`])}%</td><td>${fmt(r.initial_cash,0)}</td><td>${fmt(r.initial_float,0)}</td><td>${fmt(r.cash_grant,0)}</td><td>${fmt(r.float_grant,0)}</td><td>${fmt(r.credit_debt,0)}</td><td>${fmt(r.staff_pct)}%</td></tr>`).join('')+'</tbody>';
+  const records=summaries.filter(r=>meta.cases[r.scenario] && r.family===state.family && r.n===state.n && r.rule===state.rule && visibleScenario(r.scenario) && !['refill','off-refill'].includes(meta.cases[r.scenario].block) && (state.bounds || !guaranteed(r.scenario))).sort((a,b)=>b[gainKey()]-a[gainKey()]);
+  $('policy-table').innerHTML='<thead><tr><th>Intervention</th><th>Graphs</th><th>Value served</th><th>Paired gain</th><th>Graphs harmed</th><th>Extra initial cash / kiosk</th><th>Extra initial float / kiosk</th><th>Cash grants / kiosk</th><th>Float grants / kiosk</th><th>Float debt / kiosk</th><th>Company-paid commissions / kiosk</th><th>Actual shop-open coverage</th></tr></thead><tbody>'+records.map(r=>`<tr class="${r.scenario===state.focus?'focused-row':''}"><td><button data-case="${esc(r.scenario)}">${esc(meta.cases[r.scenario].label)}</button></td><td>${r.graphs}</td><td>${fmt(r.service,2)}%</td><td class="${r[gainKey()]<0?'negative':'positive'}">${signed(r[gainKey()])} pp</td><td>${fmt(r[`${state.reference}_harm`])}%</td><td>${fmt(r.initial_cash,0)}</td><td>${fmt(r.initial_float,0)}</td><td>${fmt(r.cash_grant,0)}</td><td>${fmt(r.float_grant,0)}</td><td>${fmt(r.credit_debt,0)}</td><td>${fmt(r.subsidy??0,0)}</td><td>${fmt(r.staff_pct)}%</td></tr>`).join('')+'</tbody>';
   $('policy-table').querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>focusCase(button.dataset.case)));
   $('download-summary').onclick=()=>downloadCSV(records,`interventions-${state.family}-${state.n||'all'}-${state.rule}.csv`);
 }
@@ -136,16 +140,16 @@ function renderOverview() {
 function renderCoverage() {
   const lever=$('lever').value;
   const sizes=state.n?[state.n]:[4,8,12,16,20,24];
-  const xs=lever==='support'?[0,25,50,75,100]:lever==='credit'?[0,250,500,1000]:[0,1,2,4,8,16,24];
-  const labels={support:'Requested shop-open coverage (%)',credit:'Float line capacity per kiosk',aggregator:'Kiosks served by aggregator'};
+  const xs=lever==='support'?[0,25,50,75,100]:lever==='credit'?[0,250,500,1000]:lever==='subsidy'?[0,50,100]:[0,1,2,4,8,16,24];
+  const labels={subsidy:'Company share of peer commission (%)',support:'Requested shop-open coverage (%)',credit:'Float line capacity per kiosk',aggregator:'Kiosks served by aggregator'};
   const series=sizes.map((n,i)=>{
     const tested=lever==='aggregator'?[...new Set([...xs.filter(x=>x<=n),n])].sort((a,b)=>a-b):xs;
     return {label:`${n} kiosks`,color:palette[i],strong:!!state.n,points:tested.map(x=>({x,r:cell(x===0?'baseline':`${lever==='support'?'support':lever}-${x}`,n)})).filter(p=>p.r).map(({x,r})=>({x,y:r[responseKey()],title:`${n} kiosks · setting ${x} · ${fmt(r[responseKey()],2)}${state.response==='service'?'%':' pp'} · ${r.graphs} graphs`}))};
   });
-  $('coverage-description').textContent=lever==='aggregator'?'Each curve keeps market size fixed as the number of guaranteed clients increases. The endpoint at full coverage is an ideal guarantee, with continuing company cash and float funding.':lever==='credit'?'Each curve varies the revolving float-credit cap while keeping market size fixed. Initial cash is unchanged; unused capacity is not a grant.':'Each curve varies the share of kiosks that remain open while rebalancing. Requested percentages round to whole kiosks, so small markets can have repeated actual coverage.';
+  $('coverage-description').textContent=lever==='subsidy'?'Each curve varies the company-paid share of the ordinary 1% peer commission. Company payments add cash as well as reducing requester-paid fees. No other added intervention is enabled.':lever==='aggregator'?'Each curve keeps market size fixed as the number of guaranteed clients increases. The endpoint at full coverage is an ideal guarantee, with continuing company cash and float funding.':lever==='credit'?'Each curve varies the revolving float-credit cap while keeping market size fixed. Initial cash is unchanged; unused capacity is not a grant.':'Each curve varies the share of kiosks that remain open while rebalancing. Requested percentages round to whole kiosks, so small markets can have repeated actual coverage.';
   lineChart('coverage-chart',series,labels[lever],responseLabel(),{absolute:state.response==='service',xTicks:xs.filter(x=>lever!=='aggregator'||x<=Math.max(...sizes))});
   $('coverage-legend').innerHTML=series.map(s=>`<span><i class="swatch" style="background:${s.color}"></i>${esc(s.label)}</span>`).join('');
-  $('coverage-note').textContent=`${state.n?'Selected market size':'Representative sizes shown separately; select a specific size above for any size from 2–24'}. Zero coverage or credit retains network sharing plus external fallback. Its gain against external-only includes the effect of sharing. Each curve keeps its comparison graphs fixed.`;
+  $('coverage-note').textContent=`${state.n?'Selected market size':'Representative sizes shown separately; select a specific size above for any size from 2–24'}. The zero setting retains network sharing plus external fallback. Its gain against external-only includes the effect of sharing. Each curve keeps its comparison graphs fixed.`;
 }
 
 function refillName(trigger,target,reserve) {return trigger===25 && target===50 && reserve===100?'baseline':`refill-${trigger}-${target}-${reserve}`;}
@@ -205,8 +209,9 @@ function drawBurden() {
 }
 
 function renderSettings() {
-  const comparing=state.tab==='compare';
-  const selectedCase=comparing?{settings:{}}:meta.cases[state.focus],active={...meta.base,...selectedCase.settings,'trading-rule':state.rule==='peer'?'Peer first':'Fastest full refill'};
+  const comparing=['compare','peers'].includes(state.tab);
+  const policies=state.tab==='peers'?[state.peerPolicy,'off-'+state.peerPolicy,'baseline','external']:pairPolicies;
+  const selectedCase=comparing?{settings:{}}:meta.cases[state.focus],active={...meta.base,...selectedCase.settings,'trading-rule':state.focus.startsWith('off-')&&!comparing?'Peer first':state.rule==='peer'?'Peer first':'Fastest full refill'};
   $('settings-note').textContent=comparing?'Common controls and comparator-specific changes are shown below. Letters refer to the compared policies above. Every contrast uses the same eligible networks and paired customer requests.':'Changes for the focus intervention are highlighted below. Operators face the same requested transactions, network ties and kiosk locations in every matched comparison.';
   const excluded=new Set(['number-of-kiosks','network-density','selected-market','show-balances?','requests-per-tick']);
   const display=value=>typeof value==='boolean'?(value?'Yes':'No'):String(value);
@@ -214,9 +219,9 @@ function renderSettings() {
   const rows=extra.map(([name,current,reference])=>`<tr><td>${esc(name)}</td><td>${esc(current)}</td><td>${esc(reference)}</td></tr>`);
   for(const [name,value] of Object.entries(active)){
     if(excluded.has(name))continue;
-    const referenceSettings=state.reference==='external'?(meta.cases.external?.settings??{}):{};
+    const referenceSettings=state.reference==='universal'?(meta.cases['access100-external']?.settings??{}):state.reference==='external'?(meta.cases.external?.settings??{}):{};
     const baseValue=name==='trading-rule'?(state.reference==='peer'?'Peer first':(state.rule==='peer'?'Peer first':'Fastest full refill')):(referenceSettings[name]??meta.base[name]);
-    const variants=comparing?pairPolicies.map(policy=>meta.cases[policy].settings[name]??value):[value];
+    const variants=comparing?policies.map(policy=>meta.cases[policy].settings[name]??value):[value];
     const current=new Set(variants.map(display)).size===1?display(variants[0]):variants.map((v,i)=>`${String.fromCharCode(65+i)}: ${display(v)}`).join(' · ');
     const changed=variants.some(v=>display(v)!==display(baseValue));
     rows.push(`<tr class="${changed?'changed':''}"><td>${esc(name.replaceAll('-',' '))}</td><td>${esc(current)}</td><td>${esc(display(baseValue))}</td></tr>`);
@@ -237,7 +242,7 @@ function focusCase(name) {
 function render() {
   $('response').value=state.response;$('coverage-response').value=state.response;
   populateFocus();renderCards();renderSettings();
-  document.querySelector('.focus-row').hidden=state.tab==='compare';$('cards').hidden=state.tab==='compare';$('reference').disabled=state.tab==='compare';
+  document.querySelector('.focus-row').hidden=['compare','peers'].includes(state.tab);$('cards').hidden=['compare','peers'].includes(state.tab);$('reference').disabled=['compare','peers'].includes(state.tab);
   document.querySelectorAll('[role=tabpanel]').forEach(panel=>{panel.hidden=panel.id!==state.tab;});
   document.querySelectorAll('[role=tab]').forEach(tab=>{const active=tab.dataset.tab===state.tab;tab.setAttribute('aria-selected',active);tab.tabIndex=active?0:-1;});
   if(state.tab==='overview')renderOverview();
@@ -248,6 +253,7 @@ function render() {
   if(state.tab==='coverage')renderCoverage();
   if(state.tab==='refill')renderRefill();
   if(state.tab==='networks')renderNetworks();
+  if(state.tab==='peers')renderPeers();
   updateURL();
 }
 
@@ -272,13 +278,17 @@ async function init() {
       const waiting=setInterval(async()=>{try{const latest=await getJSON(`data/metadata.json?check=${Date.now()}`);if(latest.cases.external){clearInterval(waiting);const readyURL=new URL(location.href);readyURL.searchParams.set('reference','external');location.replace(readyURL);}}catch{}},30000);
     }
     $('run-count').textContent=fmt(meta.runs,0);
+    if(meta.subsidy_runs||meta.universal_access_runs)$('study-scope').textContent=`Gains default to matched external-only rebalancing. Sharing-based references remain selectable. The unified study contains ${fmt(meta.intervention_runs,0)} intervention runs, including ${fmt(meta.subsidy_runs,0)} subsidized cases and ${fmt(meta.peer_disabled_runs??0,0)} peer-disabled cases, plus ${fmt(meta.external_control_runs,0)} external-only controls.`;
+    $('lever').querySelector('[value="subsidy"]').disabled=!meta.cases['subsidy-100'];
+    $('reference').querySelector('[value="universal"]').disabled=!meta.cases['access100-external'];
     const query=new URLSearchParams(location.search);
     for(const [id,field] of [['family','family'],['size','n'],['rule','rule'],['reference','reference'],['response','response'],['lever','lever'],['reserve','reserve']]){
       const value=query.get(id);
       if(value!==null && [...$(id).options].some(o=>o.value===value&&!o.disabled)){$(id).value=value;state[field]=['n','reserve'].includes(field)?Number(value):value;}
     }
     if(meta.cases[query.get('focus')])state.focus=query.get('focus');
-    if(['overview','compare','coverage','refill','networks'].includes(query.get('tab')))state.tab=query.get('tab');
+    if(['overview','compare','coverage','refill','networks','peers'].includes(query.get('tab'))&&(query.get('tab')!=='peers'||meta.peer_disabled_runs))state.tab=query.get('tab');
+    if(meta.cases['off-'+query.get('peerPolicy')])state.peerPolicy=query.get('peerPolicy');
     const comparators=(query.get('comparators')||'').split(',');
     if(comparators.length>=2 && comparators.length<=6 && new Set(comparators).size===comparators.length && comparators.every(name=>meta.cases[name] && visibleScenario(name)))pairPolicies=comparators;
     if(query.has('gap') && Number.isFinite(Number(query.get('gap'))) && Number(query.get('gap'))>=0 && Number(query.get('gap'))<=100)pairGap=Number(query.get('gap'));
@@ -293,7 +303,8 @@ async function init() {
     $('burden').addEventListener('change',()=>{if(graphRows.length)drawBurden();});
     $('download-graphs').onclick=()=>downloadCSV(graphRows.map(r=>({...r,...meta.networks[r.graph]})),`graph-means-${state.family}-${state.focus}-${state.rule}.csv`);
     initComparisons();
-    const tabs=[...document.querySelectorAll('[role=tab]')];
+    initPeers();
+    const tabs=[...document.querySelectorAll('[role=tab]')].filter(tab=>!tab.hidden);
     tabs.forEach((tab,i)=>{
       tab.addEventListener('click',()=>{state.tab=tab.dataset.tab;render();});
       tab.addEventListener('keydown',event=>{let next;if(event.key==='ArrowRight')next=(i+1)%tabs.length;if(event.key==='ArrowLeft')next=(i+tabs.length-1)%tabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=tabs.length-1;if(next!==undefined){event.preventDefault();tabs[next].click();tabs[next].focus();}});
