@@ -1,9 +1,13 @@
 # Full intervention-study results
 
-The dashboard at `docs/results/interventions/` presents the completed
-1,688,000-run intervention design plus 36,800 matched external-only controls:
-46 batches in each study, 920 public synthetic networks, 20 matched seeds,
-1,000 ticks and both routing rules. Network size ranges from 2–24 operators.
+The dashboard at `docs/results/interventions/` presents the validated unified
+policy evaluation: the original 1,688,000 runs, 36,800 matched 50%-access
+external-only controls, 73,600 commission-subsidy runs and 73,600 universal-access
+benchmarks. All 715,200 matched peer-disabled intervention runs are also complete
+and validated, giving 2,587,200 physical runs in total.
+All use 920 public synthetic networks, 20 matched seeds and 1,000 ticks.
+Peer-enabled cases use both routing rules; the new peer-disabled interventions
+use Peer first once, reused in both routing views. Network size is 2–24 operators.
 No real survey files are needed or exported. Both NetLogo model files are unchanged.
 
 ## Rebuild and preview
@@ -11,7 +15,8 @@ No real survey files are needed or exported. Both NetLogo model files are unchan
 From `ABM/`, using Python 3.10+ and the matching study inputs:
 
 ```powershell
-python experiments/analyze_interventions.py --source results/v2-interventions-2026-12-15-final --controls results/v2-external-controls-final --dest docs/results/interventions/data
+python experiments/publish_external_controls.py --source results/v2-interventions-2026-12-15-final --controls results/v2-external-controls-final --subsidies results/v2-commission-subsidies --access-benchmarks results/v2-universal-access --peer-disabled results/v2-peer-disabled --previous results/v2-peer-disabled/dashboard-before
+node experiments/summarize_peer_disabled.cjs
 python -m unittest discover -s experiments -p 'test_*.py'
 node --test tests/pairwise_stats.test.cjs
 python experiments/sync_project_page.py
@@ -28,8 +33,10 @@ The exporter refuses incomplete/unexpected run IDs, changed controls, failed
 statuses, non-finite metrics, mismatched frozen inputs or unequal paired customer
 demand. It reconciles cash, float, credit, commissions and pending transfers,
 recalculates service, checks population/request counts and verifies the full
-aggregator guarantee. The 86,240 graph/policy/routing outcomes (before full-coverage aliases) are derived from
-the validated final snapshots; intermediate trajectories are not analyzed here.
+aggregator guarantee. Public graph/policy/routing outcomes come from validated
+final snapshots. Metadata counts distinguish physical runs from derived routing
+views; full-coverage aliases and reused peer-disabled views add no simulations.
+Intermediate trajectories are not analyzed here.
 
 ## Reading the comparisons
 
@@ -53,6 +60,18 @@ the incremental effect of that intervention. A loss against the latter need not
 be a loss against external-only. Zero support/credit in the numerical curves still
 includes sharing. The outlined refill cell marks default sharing parameters, not
 necessarily zero gain against the selected reference.
+
+The **Sharing enabled / disabled** view compares spread capital, aggregator
+coverage, shop-open support, credit and each nondefault refill combination with
+its matched outside-only counterpart. Its direct contrast is intervention with
+sharing minus intervention without sharing. Its difference-in-gains contrast
+subtracts the intervention's improvement over the appropriate no-support control
+in each peer mode. These answer different questions. Both retain 50% access.
+Only Peer first is simulated without peers, and the same off seed vector is
+reused for both peer-on routing analyses. Each selected-policy view adjusts two
+tests with Holm; the all-size CSV additionally adjusts across all reported
+policies and both contrasts within each generator/routing combination. Market
+sizes are restricted to those eligible for every term of a contrast.
 
 The external-only scenario is itself selectable in the policy table, network
 plots and statistical comparison family. Its paired gain against itself is zero.
@@ -193,3 +212,13 @@ commit, push or deploy the site. On failure, inspect `publication.json`; the
 previous dashboard data remain available. While controls are pending, the page
 shows the existing sharing reference and enables external-only automatically
 once the validated metadata is available.
+
+
+## Unified commission-subsidy extension
+
+The [commission-subsidy guide](COMMISSION_SUBSIDIES.md) specifies the additional
+73,600 matched runs and the unified 1,798,400-run design. Pass `--subsidies` to
+the exporter/publisher to include them after completion. The exported `subsidy`
+metric is settled company-paid peer commissions per kiosk, separate from grants
+and credit. Existing results remain unchanged; no earlier eight-scenario outputs
+are imported into the unified evaluation.

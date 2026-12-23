@@ -16,8 +16,8 @@ Mobile-money kiosks connect cash-based local economies to electronic accounts. A
 [Explore experiment results](results/) · [Synthetic network generation](synthetic-networks/) · [Run experiments](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/RUNNING.md) · [Network data guide](https://github.com/gabemgem/mobile-bank-markets/blob/main/experiments/NETWORKS.md)
 
 The [company intervention dashboard](results/interventions/) explores
-1,688,000 intervention simulations of cash hubs, aggregator guarantees, shop-open
-support, float credit and refill settings, plus 36,800 matched external-only controls. Filter by network generator, market size and
+2,513,600 intervention simulations of cash hubs, aggregator guarantees, shop-open
+support, float credit, refill settings and commission subsidies, plus 73,600 matched external-only controls. The study includes 715,200 matched peer-disabled intervention runs. Filter by network generator, market size and
 trading rule, and compare paired service effects with the resources each policy assumes.
 Paired statistical comparisons show simulation-seed confidence intervals and
 multiple-comparison-adjusted p-values for selected intervention families. Gains
